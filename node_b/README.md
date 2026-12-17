@@ -10,3 +10,5 @@ Raspberry Pi 5에서 조이스틱·조도센서(CDS)·스위치·PWM 루프백 �
 
 # 앱 실행
 python3 app.py
+
+<img width="1308" height="736" alt="Code Structure Diagram" src="https://github.com/user-attachments/assets/bed7ea6d-7cb1-44ab-beef-7c574417df64" />
