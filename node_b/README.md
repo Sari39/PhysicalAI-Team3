@@ -45,4 +45,4 @@ pip install flask pyserial gpiozero spidev rpi-hardware-pwm
 python3 app.py
 ```
 
-4. Node A·Node C 스크립트를 실행하고 `UART 0, 2` 연결 및 대시보드/상태 동작 확인 *(세부 실행 명령은 각 노드 환경에 맞춰 기재)*
+4. Node A·Node C 스크립트를 실행하고 `UART 0, 2` 연결 및 대시보드/상태 동작 확인 *(Node A·Node C 노드 실행 부분은 여기에선 생략)*
