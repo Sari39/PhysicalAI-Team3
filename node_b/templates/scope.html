@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RPi 5 서보 PWM 웹 오실로스코프</title>
+<style>
+  :root {
+    --bg: #070d19;
+    --panel: #0f172a;
+    --panel-2: #162033;
+    --border: #24344d;
+    --text: #e2e8f0;
+    --muted: #8fa3bf;
+    --cyan: #22d3ee;
+    --yellow: #facc15;
+    --green: #34d399;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at top, #101b33 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "Pretendard", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap {
+    max-width: 1120px;
+    margin: 22px auto;
+    padding: 0 18px 28px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .title-group h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+  .title-group p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+  .dot.off {
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 780px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+  .card {
+    background: linear-gradient(180deg, var(--panel-2) 0%, var(--panel) 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px 15px;
+  }
+  .label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .val {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--cyan);
+  }
+  .val.off {
+    color: var(--red);
+    font-size: 18px;
+  }
+  .scope-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  }
+  canvas {
+    width: 100%;
+    height: 410px;
+    background: #030712;
+    border: 1px solid #1b2940;
+    border-radius: 10px;
+    display: block;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sw-trig { width: 14px; height: 2px; background: var(--yellow); display: inline-block; }
+  .sw-wave { width: 14px; height: 3px; background: var(--cyan); border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="title-group">
+      <h1>GPIO 22 서보 PWM 오실로스코프</h1>
+      <p>0 µs Rising Edge 트리거 · 표시 범위 -25 ms ~ +25 ms · 갱신 주기 80 ms (0.08초)</p>
+    </div>
+    <div class="badge">
+      <span id="statusDot" class="dot off"></span>
+      <span id="statusText">대기 중</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="card">
+      <div class="label">펄스 폭 (HIGH)</div>
+      <div id="pulse" class="val">0.0 µs</div>
+    </div>
+    <div class="card">
+      <div class="label">듀티비</div>
+      <div id="duty" class="val">0.00%</div>
+    </div>
+    <div class="card">
+      <div class="label">추정 각도</div>
+      <div id="angle" class="val off">서보모터 꺼짐</div>
+    </div>
+    <div class="card">
+      <div class="label">측정 주기</div>
+      <div id="period" class="val">0.00 ms</div>
+    </div>
+  </div>
+
+  <div class="scope-box">
+    <canvas id="scope" width="1080" height="410"></canvas>
+    <div class="legend">
+      <div>
+        <span><i class="sw-wave"></i> PWM 신호 파형</span>
+        &nbsp;&nbsp;
+        <span><i class="sw-trig"></i> 0 µs Rising 트리거</span>
+      </div>
+      <div>시간축: -25 ms ~ +25 ms (갱신 0.08초) · 전압축: LOW (0V) / HIGH (3.3V)</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("scope");
+const ctx = canvas.getContext("2d");
+const W = canvas.width;
+const H = canvas.height;
+const PAD_L = 96;
+const PAD_R = 24;
+const PAD_T = 30;
+const PAD_B = 38;
+const PW = W - PAD_L - PAD_R;
+const PH = H - PAD_T - PAD_B;
+const HALF_US = 25000.0;
+const POLL_MS = 80;
+
+function tToX(tUs) {
+  return PAD_L + ((tUs + HALF_US) / (2.0 * HALF_US)) * PW;
+}
+
+function levelToY(lvl) {
+  return lvl ? (PAD_T + PH * 0.22) : (PAD_T + PH * 0.78);
+}
+
+function drawGrid() {
+  ctx.fillStyle = "#030712";
+  ctx.fillRect(0, 0, W, H);
+
+  for (let t = -25000; t <= 25000; t += 2500) {
+    const x = tToX(t);
+    const isMajor = (Math.abs(t) % 5000) === 0;
+    ctx.strokeStyle = isMajor ? "#1e2f49" : "#0e1829";
+    ctx.lineWidth = isMajor ? 1.1 : 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, PAD_T);
+    ctx.lineTo(x, PAD_T + PH);
+    ctx.stroke();
+
+    if (isMajor) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const label = (t / 1000).toFixed(0) + "ms";
+      ctx.fillText(label, x - 16, H - 12);
+    }
+  }
+
+  const levels = [
+    { lvl: 1, text: "HIGH (3.3V)", color: "#38bdf8" },
+    { lvl: 0, text: "LOW (0V)", color: "#94a3b8" },
+  ];
+  for (const item of levels) {
+    const y = levelToY(item.lvl);
+    ctx.strokeStyle = "#1a283d";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(PAD_L, y);
+    ctx.lineTo(PAD_L + PW, y);
+    ctx.stroke();
+
+    ctx.fillStyle = item.color;
+    ctx.font = "bold 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(item.text, 12, y + 4);
+  }
+
+  const trigX = tToX(0);
+  ctx.save();
+  ctx.strokeStyle = "#facc15";
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(trigX, PAD_T);
+  ctx.lineTo(trigX, PAD_T + PH);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText("0µs TRIG", trigX - 28, PAD_T - 9);
+}
+
+function drawWave(data) {
+  drawGrid();
+  const edges = data.edges || [];
+  if (!data.active || edges.length === 0) {
+    ctx.save();
+    ctx.fillStyle = "rgba(248, 113, 113, 0.9)";
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("서보모터 꺼짐 (유효 PWM 신호 없음)", PAD_L + PW / 2, PAD_T + PH * 0.52);
+    ctx.restore();
+    return;
+  }
+
+  let curLvl = data.initial_level ? 1 : 0;
+  let curX = PAD_L;
+  let curY = levelToY(curLvl);
+
+  ctx.save();
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = "rgba(34, 211, 238, 0.35)";
+  ctx.shadowBlur = 8;
+
+  ctx.beginPath();
+  ctx.moveTo(curX, curY);
+
+  for (const [tUs, lvl] of edges) {
+    const clampedT = Math.max(-HALF_US, Math.min(HALF_US, tUs));
+    const nx = tToX(clampedT);
+    ctx.lineTo(nx, curY);
+    const ny = levelToY(lvl);
+    ctx.lineTo(nx, ny);
+    curX = nx;
+    curY = ny;
+    curLvl = lvl;
+  }
+  ctx.lineTo(PAD_L + PW, curY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+async function pollScope() {
+  const dot = document.getElementById("statusDot");
+  const statusText = document.getElementById("statusText");
+  try {
+    const res = await fetch("/api/scope", { cache: "no-store" });
+    const d = await res.json();
+
+    document.getElementById("pulse").textContent = d.pulse_us.toFixed(1) + " µs";
+    document.getElementById("duty").textContent = d.duty_pct.toFixed(2) + "%";
+    document.getElementById("period").textContent = d.period_ms.toFixed(2) + " ms";
+
+    const angEl = document.getElementById("angle");
+    if (!d.active) {
+      angEl.textContent = "서보모터 꺼짐";
+      angEl.className = "val off";
+      dot.className = "dot off";
+      statusText.textContent = "신호 없음 (OFF)";
+    } else {
+      const sign = d.angle_deg >= 0 ? "+" : "";
+      angEl.textContent = sign + d.angle_deg.toFixed(1) + "°";
+      angEl.className = "val";
+      dot.className = "dot";
+      statusText.textContent = "실시간 수신 중";
+    }
+    drawWave(d);
+  } catch (e) {
+    dot.className = "dot off";
+    statusText.textContent = "연결 재시도 중";
+  }
+}
+
+setInterval(pollScope, POLL_MS);
+pollScope();
+</script>
+</body>
+</html>

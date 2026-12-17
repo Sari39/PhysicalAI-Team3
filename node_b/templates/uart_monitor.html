@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UART 메시지 모니터 (0x01 ~ 0x2F)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f7f8fa;
+      color: #222;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #e5e7eb;
+      font-size: 13px;
+    }
+    .badge.ok {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .badge.warn {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .hb-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .hb-card {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .hb-card.tx-cell {
+      background: #dbeafe;
+      border-color: #93c5fd;
+    }
+    .hb-card.rx-cell {
+      background: #dcfce7;
+      border-color: #86efac;
+    }
+    .hb-card.hb-alert {
+      background: #fee2e2 !important;
+      border-color: #f87171 !important;
+      color: #991b1b;
+    }
+    .hb-title {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .hb-meta {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      background: #fff;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid #d1d5db;
+      padding: 7px 9px;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    th {
+      background: #eef2ff;
+    }
+    .num-col {
+      font-variant-numeric: tabular-nums;
+    }
+    tr.ext-row {
+      background: #fafafa;
+    }
+    tr.unreceived {
+      color: #888;
+    }
+    tr.dir-tx td {
+      background: #dbeafe;
+    }
+    tr.dir-rx td {
+      background: #dcfce7;
+    }
+    tr.hb-alert td {
+      background: #fee2e2 !important;
+      color: #991b1b;
+    }
+    tr.stale-10s td {
+      color: #9ca3af !important;
+    }
+    code {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <h2>UART 메시지 모니터 (0x01 ~ 0x10 / 확장 0x20 ~ 0x2F)</h2>
+
+  <div class="topbar">
+    <span id="ab-status" class="badge">A-B: 확인 중</span>
+    <span id="bc-status" class="badge">B-C: 확인 중</span>
+    <span id="poll-status" class="badge">폴링 대기 중</span>
+  </div>
+
+  <div class="hb-grid">
+    <div id="hb-ab-tx" class="hb-card tx-cell">
+      <div class="hb-title">HB A-B TX (0)</div>
+      <div class="hb-meta">대기 중</div>
+    </div>
+    <div id="hb-ab-rx" class="hb-card rx-cell">
+      <div class="hb-title">HB A-B RX (1)</div>
+      <div class="hb-meta">대기 중</div>
+    </div>
+    <div id="hb-bc-tx" class="hb-card tx-cell">
+      <div class="hb-title">HB B-C TX (0)</div>
+      <div class="hb-meta">대기 중</div>
+    </div>
+    <div id="hb-bc-rx" class="hb-card rx-cell">
+      <div class="hb-title">HB B-C RX (1)</div>
+      <div class="hb-meta">대기 중</div>
+    </div>
+  </div>
+
+  <table>
+    <colgroup>
+      <col style="width: 72px;" />
+      <col style="width: 190px;" />
+      <col style="width: 72px;" />
+      <col style="width: 84px;" />
+      <col style="width: 68px;" />
+      <col style="width: 64px;" />
+      <col style="width: 86px;" />
+      <col style="width: auto;" />
+      <col style="width: 165px;" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th>TYPE</th>
+        <th>이름</th>
+        <th>링크</th>
+        <th>방향</th>
+        <th>SEQ</th>
+        <th>LEN</th>
+        <th>경과(s)</th>
+        <th>파싱 값 / 요약</th>
+        <th>RAW HEX</th>
+      </tr>
+    </thead>
+    <tbody id="uart-tbody"></tbody>
+  </table>
+
+  <script>
+    const POLL_INTERVAL_MS = 100;
+    const TYPES = [
+      ...Array.from({ length: 0x10 - 0x01 + 1 }, (_, i) => 0x01 + i),
+      ...Array.from({ length: 0x2F - 0x20 + 1 }, (_, i) => 0x20 + i),
+    ];
+
+    const hbCache = {
+      ab_tx: null,
+      ab_rx: null,
+      bc_tx: null,
+      bc_rx: null,
+    };
+
+    function skeletonRowHtml(rowId, hex, labelText, defaultSrc, isExt) {
+      return `
+        <tr id="row-${rowId}" class="${isExt ? "ext-row" : ""} unreceived">
+          <td><strong>${hex}</strong></td>
+          <td class="c-name">${labelText}</td>
+          <td class="c-src">${defaultSrc}</td>
+          <td class="c-dir">-</td>
+          <td class="c-seq num-col">-</td>
+          <td class="c-len num-col">-</td>
+          <td class="c-age num-col">-</td>
+          <td class="c-sum">${isExt ? "확장 슬롯 대기 중" : "미수신"}</td>
+          <td class="c-raw"><code>-</code></td>
+        </tr>
+      `;
+    }
+
+    function buildSkeleton() {
+      const tbody = document.getElementById("uart-tbody");
+      const parts = [];
+      for (const t of TYPES) {
+        const hex = "0x" + t.toString(16).toUpperCase().padStart(2, "0");
+        const isExt = t >= 0x20;
+        const baseName = isExt ? `EXT_${hex}` : hex;
+        if (t === 0x06) {
+          parts.push(skeletonRowHtml("0x06-A-B", hex, "STATUS (A-B)", "A-B", false));
+          parts.push(skeletonRowHtml("0x06-B-C", hex, "STATUS (B-C)", "B-C", false));
+        } else {
+          parts.push(skeletonRowHtml(hex, hex, baseName, "-", isExt));
+        }
+      }
+      tbody.innerHTML = parts.join("");
+    }
+
+    function setLinkBadge(el, label, connected, linkDown) {
+      el.classList.remove("ok", "warn");
+      if (!connected) {
+        el.textContent = `${label}: 미연결`;
+        el.classList.add("warn");
+      } else if (linkDown) {
+        el.textContent = `${label}: LINK_DOWN`;
+        el.classList.add("warn");
+      } else {
+        el.textContent = `${label}: ONLINE`;
+        el.classList.add("ok");
+      }
+    }
+
+    function parseDirCode(row) {
+      if (!row) return null;
+      if (row.dir_code === 0 || row.dir_code === 1) return row.dir_code;
+      const d = String(row.direction || "").trim().toUpperCase();
+      if (d.startsWith("0") || d.includes("TX")) return 0;
+      if (d.startsWith("1") || d.includes("RX")) return 1;
+      return null;
+    }
+
+    function parseUptimeFromSummary(summary) {
+      const m = String(summary || "").match(/uptime_s\s*=\s*(\d+)/);
+      return m ? Number(m[1]) : null;
+    }
+
+    function updateAndResolveHbGrid(data) {
+      const nowMs = Date.now();
+      const base = {
+        ab_tx: { active: false, seq: null, age_s: null, uptime_s: null, alert_3s: false },
+        ab_rx: { active: false, seq: null, age_s: null, uptime_s: null, alert_3s: !!data.ab_link_down },
+        bc_tx: { active: false, seq: null, age_s: null, uptime_s: null, alert_3s: false },
+        bc_rx: { active: false, seq: null, age_s: null, uptime_s: null, alert_3s: !!data.bc_link_down },
+      };
+
+      if (data.hb_grid && typeof data.hb_grid === "object") {
+        for (const k of ["ab_tx", "ab_rx", "bc_tx", "bc_rx"]) {
+          if (data.hb_grid[k]) {
+            base[k] = { ...base[k], ...data.hb_grid[k] };
+          }
+        }
+      }
+
+      const hbRow = (data.rows || []).find((r) => r.type_hex === "0x0E" && r.received);
+      if (hbRow) {
+        const src = String(hbRow.source || "").toUpperCase();
+        const dirCode = parseDirCode(hbRow);
+        const upNum = parseUptimeFromSummary(hbRow.summary);
+        const serverAgeS = hbRow.age_s !== null && hbRow.age_s !== undefined ? Number(hbRow.age_s) : 0;
+
+        let key = null;
+        if (src.includes("A-B") && dirCode === 0) key = "ab_tx";
+        else if (src.includes("A-B") && dirCode === 1) key = "ab_rx";
+        else if (src.includes("B-C") && dirCode === 0) key = "bc_tx";
+        else if (src.includes("B-C") && dirCode === 1) key = "bc_rx";
+
+        if (key) {
+          base[key] = {
+            ...base[key],
+            active: true,
+            seq: hbRow.seq ?? null,
+            age_s: serverAgeS,
+            uptime_s: upNum !== null ? upNum : base[key].uptime_s,
+          };
+        }
+      }
+
+      const resolved = {};
+      for (const k of ["ab_tx", "ab_rx", "bc_tx", "bc_rx"]) {
+        const cur = base[k];
+        const isRx = k.endsWith("_rx");
+        const downFlag = k.startsWith("ab_") ? !!data.ab_link_down : !!data.bc_link_down;
+
+        if (cur.active) {
+          const ageNum = cur.age_s !== null && cur.age_s !== undefined ? Number(cur.age_s) : 0;
+          hbCache[k] = {
+            seq: cur.seq,
+            uptime_s: cur.uptime_s,
+            seenAtMs: nowMs - Math.max(0, ageNum) * 1000,
+          };
+          resolved[k] = {
+            active: true,
+            seq: cur.seq,
+            age_s: ageNum,
+            uptime_s: cur.uptime_s,
+            alert_3s: isRx && (downFlag || ageNum >= 3.0),
+          };
+        } else if (hbCache[k]) {
+          const elapsedS = Math.max(0, (nowMs - hbCache[k].seenAtMs) / 1000);
+          resolved[k] = {
+            active: true,
+            seq: hbCache[k].seq,
+            age_s: elapsedS,
+            uptime_s: hbCache[k].uptime_s,
+            alert_3s: isRx && (downFlag || elapsedS >= 3.0),
+          };
+        } else {
+          resolved[k] = {
+            active: false,
+            seq: null,
+            age_s: null,
+            uptime_s: null,
+            alert_3s: isRx && downFlag,
+          };
+        }
+      }
+
+      return resolved;
+    }
+
+    function renderHbCard(id, slot) {
+      const el = document.getElementById(id);
+      if (!el || !slot) return;
+      const metaEl = el.querySelector(".hb-meta");
+      el.classList.toggle("hb-alert", !!slot.alert_3s);
+
+      if (!slot.active) {
+        metaEl.textContent = slot.alert_3s ? "3s 이상 미응답 (경고)" : "대기 중";
+        return;
+      }
+      const ageTxt = slot.age_s !== null && slot.age_s !== undefined ? `${Number(slot.age_s).toFixed(1)}s` : "-";
+      const upTxt = slot.uptime_s !== null && slot.uptime_s !== undefined ? `up=${slot.uptime_s}s` : "";
+      const warnTxt = slot.alert_3s ? " · 3s 경과!" : "";
+      metaEl.textContent = `seq=${slot.seq ?? "-"} · ${ageTxt} ${upTxt}${warnTxt}`;
+    }
+
+    function renderRow(r, hb, data) {
+      const rowKey = r.row_id || (r.type_hex === "0x06" && r.source && r.source !== "-" ? `${r.type_hex}-${r.source}` : r.type_hex);
+      const tr = document.getElementById(`row-${rowKey}`);
+      if (!tr) return;
+
+      const dirCode = parseDirCode(r);
+      const isTx = dirCode === 0;
+      const isRx = dirCode === 1;
+      const ageNum = r.age_s !== null && r.age_s !== undefined ? Number(r.age_s) : null;
+      const stale10s = r.stale_10s !== undefined
+        ? !!r.stale_10s
+        : (!!r.received && r.type_hex >= "0x01" && r.type_hex <= "0x0D" && ageNum !== null && ageNum >= 10.0);
+
+      const isHbAlert =
+        r.type_hex === "0x0E" &&
+        (!!data.ab_link_down || !!data.bc_link_down || hb.ab_rx.alert_3s || hb.bc_rx.alert_3s);
+
+      tr.classList.toggle("received", !!r.received);
+      tr.classList.toggle("unreceived", !r.received);
+      tr.classList.toggle("dir-tx", !!r.received && isTx);
+      tr.classList.toggle("dir-rx", !!r.received && isRx);
+      tr.classList.toggle("hb-alert", !!isHbAlert);
+      tr.classList.toggle("stale-10s", !!stale10s);
+
+      const nameText = r.type_hex === "0x06" && r.source && r.source !== "-"
+        ? `${r.name} (${r.source})`
+        : r.name;
+
+      const sumEl = tr.querySelector(".c-sum");
+      const rawCodeEl = tr.querySelector(".c-raw code");
+
+      tr.querySelector(".c-name").textContent = nameText;
+      tr.querySelector(".c-src").textContent = r.source || "-";
+      tr.querySelector(".c-dir").textContent = r.direction || "-";
+      tr.querySelector(".c-seq").textContent = r.seq ?? "-";
+      tr.querySelector(".c-len").textContent = r.received ? r.len : "-";
+      tr.querySelector(".c-age").textContent = ageNum !== null ? ageNum.toFixed(1) : "-";
+      sumEl.textContent = r.summary;
+      sumEl.title = r.summary || "";
+      rawCodeEl.textContent = r.raw_hex || "-";
+      tr.querySelector(".c-raw").title = r.raw_hex || "";
+    }
+
+    async function pollTable() {
+      const pollEl = document.getElementById("poll-status");
+      try {
+        const res = await fetch("/api/uart-table", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        setLinkBadge(
+          document.getElementById("ab-status"),
+          "A-B",
+          !!data.ab_connected,
+          !!data.ab_link_down
+        );
+        setLinkBadge(
+          document.getElementById("bc-status"),
+          "B-C",
+          !!data.bc_connected,
+          !!data.bc_link_down
+        );
+
+        const hb = updateAndResolveHbGrid(data);
+        renderHbCard("hb-ab-tx", hb.ab_tx);
+        renderHbCard("hb-ab-rx", hb.ab_rx);
+        renderHbCard("hb-bc-tx", hb.bc_tx);
+        renderHbCard("hb-bc-rx", hb.bc_rx);
+
+        for (const r of data.rows || []) {
+          renderRow(r, hb, data);
+        }
+
+        pollEl.textContent = `갱신 정상 (${POLL_INTERVAL_MS}ms)`;
+        pollEl.classList.remove("warn");
+        pollEl.classList.add("ok");
+      } catch (err) {
+        pollEl.textContent = `갱신 오류: ${err}`;
+        pollEl.classList.remove("ok");
+        pollEl.classList.add("warn");
+      }
+    }
+
+    buildSkeleton();
+    pollTable();
+    setInterval(pollTable, POLL_INTERVAL_MS);
+  </script>
+</body>
+</html>

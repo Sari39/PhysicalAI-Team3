@@ -1,0 +1,2652 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hardware Hub Monitor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: sans-serif;
+      margin: 24px;
+      background: #111827;
+      color: #f9fafb;
+    }
+    h2 { margin: 0 0 14px; }
+    .top-banner {
+      max-width: 1440px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .banner-log {
+      font-family: monospace;
+      color: #93c5fd;
+      font-size: 0.94rem;
+      word-break: break-all;
+      flex: 1 1 320px;
+    }
+    .mode-signal-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .mode-signal-label {
+      font-size: 0.82rem;
+      color: #d1d5db;
+      font-weight: 600;
+    }
+    .mode-lamps {
+      display: grid;
+      grid-template-columns: repeat(5, 22px);
+      gap: 8px;
+      align-items: center;
+    }
+    .lamp-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .lamp {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #4b5563;
+      border: 2px solid #111827;
+      box-shadow: 0 0 0 1px #374151;
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .lamp-text {
+      font-size: 0.68rem;
+      color: #9ca3af;
+      font-family: monospace;
+    }
+
+    /* 줄 별(Node A 행 -> Node B 행 -> Node C 행) 스택 */
+    .nodes-stack {
+      max-width: 1440px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .node-row-section {
+      background: rgba(31, 41, 55, 0.45);
+      border: 1px solid #374151;
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    #node-a.node-row-section {
+      background: rgba(250, 204, 21, 0.06);
+      border-color: #facc15;
+    }
+    #node-a.node-row-section .node-header {
+      border-bottom-color: rgba(250, 204, 21, 0.35);
+    }
+    #node-b.node-row-section {
+      background: rgba(34, 197, 94, 0.06);
+      border-color: #22c55e;
+    }
+    #node-b.node-row-section .node-header {
+      border-bottom-color: rgba(34, 197, 94, 0.35);
+    }
+    #node-c.node-row-section {
+      background: rgba(59, 130, 246, 0.07);
+      border-color: #3b82f6;
+    }
+    #node-c.node-row-section .node-header {
+      border-bottom-color: rgba(59, 130, 246, 0.35);
+    }
+
+    .node-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #374151;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .node-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #f3f4f6;
+    }
+    .node-sub {
+      font-size: 0.78rem;
+      color: #9ca3af;
+      font-family: monospace;
+    }
+    .row-cards-1 {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr);
+      gap: 14px;
+    }
+    .row-cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(280px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) {
+      .row-cards-3 { grid-template-columns: repeat(2, minmax(280px, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .row-cards-3 { grid-template-columns: 1fr; }
+    }
+    .extra-cards-wrap {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .extra-cards-wrap:empty {
+      display: none;
+    }
+
+    .card {
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-header {
+      width: 100%;
+      background: #1f2937;
+      color: #f9fafb;
+      border: none;
+      padding: 13px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      font-size: 0.96rem;
+      font-weight: 600;
+      text-align: left;
+    }
+    .card-header:hover { background: #273449; }
+    .header-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.76rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #374151;
+      color: #e5e7eb;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .badge.link-down {
+      background: #991b1b;
+      color: #fecaca;
+      border: 1px solid #ef4444;
+    }
+    .chevron { transition: transform 0.2s ease; color: #9ca3af; }
+    .card.collapsed .chevron { transform: rotate(-90deg); }
+    .card.collapsed .card-body { display: none; }
+    .card-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid #374151;
+    }
+    .big { font-size: 1.85rem; font-weight: 700; margin: 12px 0; }
+    .divider {
+      border: none;
+      border-top: 1px solid #374151;
+      margin: 14px 0 10px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid #374151;
+      font-size: 0.92rem;
+      gap: 8px;
+    }
+    .row:last-child { border-bottom: none; }
+    canvas {
+      display: block;
+      margin: 12px auto 10px;
+      background: #111827;
+      border-radius: 10px;
+      max-width: 100%;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: #d1d5db;
+      justify-content: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .meter-wrap {
+      margin: 10px 0 12px;
+    }
+    .meter-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: #9ca3af;
+      margin-bottom: 5px;
+      font-family: monospace;
+    }
+    .cds-bar-track {
+      position: relative;
+      height: 22px;
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .cds-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #2dd4bf;
+      transition: width 0.12s ease, background-color 0.12s ease;
+    }
+    .cds-threshold-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .cds-threshold-line.bright-line {
+      background: #facc15;
+    }
+    .cds-threshold-line.dark-line {
+      background: #f87171;
+    }
+    .pwm-bar-track {
+      height: 16px;
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .pwm-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #22c55e;
+      transition: width 0.12s ease;
+    }
+
+    /* 웹 맨 밑 UART 링크 모음 섹션 */
+    .bottom-uart-section {
+      max-width: 1440px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .bottom-uart-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .uart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 760px) {
+      .uart-grid { grid-template-columns: 1fr; }
+    }
+    .uart-subcard {
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .uart-subcard-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    
+    
+    
+    
+    
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(0, 0, 0, 0.72);
+      padding: 24px;
+      overflow-y: auto;
+    }
+    .modal-backdrop.open {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .modal-dialog {
+      width: 100%;
+      max-width: 1280px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 14px;
+      overflow: hidden;
+      margin: auto;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      background: #111827;
+      border-bottom: 1px solid #374151;
+      gap: 12px;
+    }
+    .modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .modal-close-btn {
+      background: #374151;
+      color: #f9fafb;
+      border: 1px solid #4b5563;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-close-btn:hover {
+      background: #4b5563;
+    }
+    .modal-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .modal-open-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #f9fafb;
+      font-size: 0.85rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .modal-open-tab-btn:hover {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+    }
+    .modal-body {
+      padding: 16px 18px 20px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .hb-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 820px) {
+      .hb-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .hb-box {
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+    }
+    .hb-box.alert {
+      border-color: #ef4444;
+      background: rgba(153, 27, 27, 0.25);
+    }
+    .uart-table-wrap {
+      overflow-x: auto;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      background: #0f172a;
+    }
+    
+    .uart-table {
+      width: 100%;
+      min-width: 860px;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-weight: 500;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      color: #e5e7eb;
+    }
+    .uart-table th:nth-child(1),
+    .uart-table td:nth-child(1) {
+      width: 72px;
+    }
+    
+    .uart-table th:nth-child(2),
+    .uart-table td:nth-child(2) {
+      width: 215px;
+    }
+    
+    .uart-table th:nth-child(3),
+    .uart-table td:nth-child(3) {
+      width: 84px;
+    }
+    
+    .uart-table th:nth-child(4),
+    .uart-table td:nth-child(4) {
+      width: 96px;
+    }
+    
+    .uart-table th:nth-child(5),
+    .uart-table td:nth-child(5) {
+      width: 76px;
+      font-variant-numeric: tabular-nums;
+    }
+    
+    .uart-table th:nth-child(6),
+    .uart-table td:nth-child(6) {
+      width: 84px;
+      font-variant-numeric: tabular-nums;
+    }
+    .uart-table th,
+    .uart-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.26);
+      border-right: 1px solid rgba(148, 163, 184, 0.20);
+      text-align: left;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .uart-table th {
+      background: #1f2937;
+      color: #d1d5db;
+      position: sticky;
+      top: 0;
+    }
+    .uart-table th:last-child,
+    .uart-table td:last-child {
+      border-right: none;
+    }
+    
+    .uart-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .uart-table th {
+      background: #1e293b;
+      color: #f8fafc;
+      font-weight: 700;
+      border-bottom: 2px solid #475569;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    
+    .uart-table td:first-child {
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    
+    .uart-table tr.tx-row {
+      background: rgba(59, 130, 246, 0.16);
+      color: #dbeafe;
+      font-weight: 600;
+    }
+    
+    .uart-table tr.rx-row {
+      background: rgba(34, 197, 94, 0.16);
+      color: #dcfce7;
+      font-weight: 600;
+    }
+    
+    .uart-table tr.unreceived {
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    
+    .uart-table tr.stale {
+      background: rgba(239, 68, 68, 0.24);
+      color: #fecaca;
+      font-weight: 700;
+    }
+    
+    .uart-table tbody tr:hover {
+      filter: brightness(1.15);
+    }
+    .uart-detail-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 0 auto;
+      padding: 6px 14px;
+      border-radius: 8px;
+      background-color: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #f9fafb;
+      font-size: 0.84rem;
+      font-weight: 600;
+      line-height: 1.3;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    
+    .uart-detail-btn:hover {
+      background-color: #1d4ed8;
+      border-color: #60a5fa;
+    }
+    
+    .hb-box.tx {
+      border-color: rgba(59, 130, 246, 0.55);
+      background: rgba(59, 130, 246, 0.12);
+    }
+    .hb-box.rx {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.12);
+    }
+    .hb-box.alert {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.22);
+    }
+    .uart-table tr.tx-row {
+      background: rgba(59, 130, 246, 0.14);
+      color: #bfdbfe;
+    }
+    .uart-table tr.rx-row {
+      background: rgba(34, 197, 94, 0.14);
+      color: #bbf7d0;
+    }
+    .uart-table tr.unreceived {
+      color: #9ca3af;
+    }
+    .uart-table tr.stale {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+    }
+    
+    
+    
+    .scope-btn {
+      display: inline-block;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: #1e293b;
+      border: 1px solid #38bdf8;
+      border-radius: 6px;
+      text-decoration: none;
+      line-height: 1.3;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    
+    .scope-btn:hover {
+      background: #38bdf8;
+      color: #070d19;
+      border-color: #7dd3fc;
+      transform: translateY(-1px);
+    }
+    
+    .scope-btn:active {
+      transform: translateY(0);
+    }
+    
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 9999;
+    }
+    
+    .modal-backdrop.open {
+      display: flex;
+    }
+    
+    .modal-dialog {
+      width: min(1140px, 96vw);
+      height: min(760px, 90vh);
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: #162033;
+      border-bottom: 1px solid #24344d;
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    
+    .modal-close-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    
+    .modal-close-btn:hover {
+      background: #f87171;
+      color: #070d19;
+      border-color: #f87171;
+    }
+    
+    .modal-frame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #070d19;
+    }
+    
+    .modal-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .modal-popout-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #1e293b;
+      color: #38bdf8;
+      border: 1px solid #38bdf8;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    
+    .modal-popout-btn:hover {
+      background: #38bdf8;
+      color: #070d19;
+    }
+  </style>
+</head>
+<body>
+  <h2>멀티 노드(A · B · C) 실시간 모니터</h2>
+
+  <!-- 1. 맨 위: 모드 로그 + 1행 5열 신호등 표시기 -->
+  <div class="top-banner">
+    <div class="banner-log" id="last_log">대기 중</div>
+    <div class="mode-signal-wrap">
+      <span class="mode-signal-label" id="mode_signal_status">MODE</span>
+      <div class="mode-lamps" id="modeLamps">
+        <div class="lamp-item"><span class="lamp" data-idx="0"></span><span class="lamp-text">M0</span></div>
+        <div class="lamp-item"><span class="lamp" data-idx="1"></span><span class="lamp-text">M1</span></div>
+        <div class="lamp-item"><span class="lamp" data-idx="2"></span><span class="lamp-text">M2</span></div>
+        <div class="lamp-item"><span class="lamp" data-idx="3"></span><span class="lamp-text">M3</span></div>
+        <div class="lamp-item"><span class="lamp" data-idx="4"></span><span class="lamp-text">M4</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 중간: 줄 별(Node A 줄 -> Node B 줄 -> Node C 줄) 배치 -->
+  <div class="nodes-stack">
+    <!-- 1번째 줄: Node A (추론) -->
+    <section class="node-row-section" id="node-a">
+      <div class="node-header">
+        <span class="node-title">Node A</span>
+        <span class="node-sub">추론 (CNN)</span>
+      </div>
+
+      <div class="row-cards-1">
+        <div class="card" id="card-cnn">
+          <button class="card-header" type="button" data-target="card-cnn">
+            <span class="header-left">
+              <span>CNN 물체 추론</span>
+              <span class="badge" id="badge-cnn-active">STANDBY</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+            <div class="card-body">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; margin-bottom:12px;">
+                <div class="big" id="cnn_label" style="margin:0; line-height:2.25;">물체 인식 대기 중..</div>
+                <button
+                  id="btn-bt-save-mode"
+                  type="button"
+                  onclick="toggleBtSaveMode()"
+                  style="flex-shrink:0; padding:6px 12px; border-radius:8px; font-weight:700; font-size:0.82em; cursor:pointer; border:1px solid #475569; background:#1e293b; color:#e2e8f0; white-space:nowrap;"
+                >
+                  저장 모드: 확인 중..
+                </button>
+              </div>
+            
+              <div
+                id="cnn_object_image_wrap"
+                style="margin-top:8px; margin-bottom:10px; padding:12px; border-radius:10px; background:#0f172a; border:1px dashed #334155; display:flex; align-items:center; justify-content:center; min-height:110px; overflow:hidden;"
+              >
+                <img
+                  id="cnn_object_image"
+                  src=""
+                  alt="추론된 물체 이미지"
+                  style="display:none; max-width:100%; width:auto; height:auto; border-radius:8px; object-fit:contain;"
+                />
+                <span id="cnn_object_image_placeholder" style="color:#64748b; font-size:0.85em; font-weight:600;">
+                  추론 성공 시 물체 이미지 표시 영역
+                </span>
+              </div>
+            
+              <div class="row" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                <span>추론 상태</span>
+                <span id="cnn_active_text" style="display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; padding:3px 10px; border-radius:8px; font-size:0.8em; font-weight:800; letter-spacing:0.4px; line-height:1.2; background:#334155; color:#cbd5e1; border:1px solid #64748b; transition:all 0.15s ease;">STANDBY</span>
+              </div>
+            
+              <div id="cnn_confidence_section">
+                <div class="row">
+                  <span>신뢰도</span>
+                  <span id="cnn_confidence_live_wrap"><strong id="cnn_confidence">0.0%</strong></span>
+                  <strong id="cnn_confidence_standby" style="display:none; color:#ef4444; font-weight:800; font-size:1.05em; letter-spacing:1px;">---</strong>
+                </div>
+                <div id="cnn_confidence_bar_wrap" style="width:100%; height:8px; margin-top:4px; margin-bottom:6px; border-radius:999px; background:#1e293b; overflow:hidden; border:1px solid #334155;">
+                  <div id="cnn_confidence_bar" style="width:0%; height:100%; border-radius:999px; background:#38bdf8; transition:width 0.15s ease, background-color 0.15s ease;"></div>
+                </div>
+              </div>
+            
+              <div id="cnn_inference_section">
+                <div class="row">
+                  <span>추론 시간</span>
+                  <span id="cnn_inference_live_wrap"><strong id="cnn_inference_ms">0.0 ms</strong></span>
+                  <strong id="cnn_inference_standby" style="display:none; color:#ef4444; font-weight:800; font-size:1.05em; letter-spacing:1px;">---</strong>
+                </div>
+              </div>
+            </div>
+        </div>
+      </div>
+
+      <div class="extra-cards-wrap" id="node-a-extra"></div>
+    </section>
+
+    <!-- 2번째 줄: Node B (조이스틱 · 서보모터 · 조도센서) -->
+    <section class="node-row-section" id="node-b">
+      <div class="node-header">
+        <span class="node-title">Node B</span>
+        <span class="node-sub">조이스틱 · 서보 · 조도</span>
+      </div>
+
+      <div class="row-cards-3">
+        <div class="card" id="card-joystick">
+          <button class="card-header" type="button" data-target="card-joystick">
+            <span class="header-left">
+              <span>조이스틱 (위치 · 상태)</span>
+              <span class="badge" id="badge-joy-origin">ORIG</span>
+              <span class="badge" id="badge-joy-sw">SW: OFF</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+          <div class="card-body">
+            <canvas id="joyCanvas" width="280" height="220"></canvas>
+            <div class="legend">
+              <span><i class="dot" style="background:#38bdf8;"></i>RUN (MODE2 활성)</span>
+              <span><i class="dot" style="background:#f9a8d4;"></i>대기 (MODE1·3)</span>
+              <span><i class="dot" style="background:#34d399;"></i>X축 수동 제어</span>
+              <span><i class="dot" style="background:#6b7280;"></i>STOP (PWM 정지)</span>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="big" id="dir_str">CENTER</div>
+            <div class="row"><span>SW 스위치</span><strong id="sw_status">-</strong></div>
+            <div class="row"><span>HOLD 시간</span><strong id="hold_s">-</strong></div>
+            <div class="row"><span>각도 / 거리</span><strong id="angle_dist">-</strong></div>
+            <div class="row"><span>X / Y (ADC)</span><strong id="xy_raw">-</strong></div>
+            <div class="row"><span>원점 여부</span><strong id="at_origin">-</strong></div>
+          </div>
+        </div>
+
+        <div class="card" id="card-servo">
+          <button class="card-header" type="button" data-target="card-servo">
+            <span class="header-left">
+              <span>서보모터 (게이트 · 상태)</span>
+              <span class="badge" id="badge-servo-pwm">RUN</span>
+              <span class="badge" id="badge-servo-mode">NONE</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+          <div class="card-body">
+            <canvas id="servoCanvas" width="280" height="220"></canvas>
+            <div class="legend">
+              <span><i class="dot" style="background:#38bdf8;"></i>RUN (MODE2 활성)</span>
+              <span><i class="dot" style="background:#f9a8d4;"></i>대기 (MODE1·3)</span>
+              <span><i class="dot" style="background:#34d399;"></i>X축 수동 제어</span>
+              <span><i class="dot" style="background:#6b7280;"></i>STOP (PWM 정지)</span>
+            </div>
+        
+            <hr class="divider" />
+        
+            <div class="big" id="servo_angle">+0.0°</div>
+            <div class="row"><span>PWM 상태</span><strong id="pwm_active">-</strong></div>
+            <div class="row"><span>X축 제어(MODE4)</span><strong id="manual_x_active">-</strong></div>
+            <div class="row"><span>듀티비(Duty)</span><strong id="duty_cycle">-</strong></div>
+            <div class="row"><span>현재 모드</span><strong id="current_mode">-</strong></div>
+        
+            <hr
+              class="divider"
+              style="border: 0; border-top: 2px dashed rgba(148, 163, 184, 0.38); background: transparent; margin: 12px 0;"
+            />
+        
+            <!-- 루프백 PWM 오실로스코프 영역 (-25ms ~ +25ms, 0us Rising 트리거) -->
+            <div class="row" style="margin-bottom:6px; align-items:center; gap:8px;">
+              <span>GPIO 22 루프백 파형</span>
+              <div style="display:inline-flex; align-items:center; gap:8px;">
+                <strong id="lb_status" style="font-weight:700;">-</strong>
+                <a
+                  href="/scope"
+                  class="scope-btn"
+                  onclick="openScopeModal(event)"
+                >
+                  파형 자세히보기
+                </a>
+              </div>
+            </div>
+            <canvas
+              id="loopbackScopeCanvas"
+              width="520"
+              height="190"
+              style="width:100%;height:190px;background:#030712;border:1px solid #1e293b;border-radius:8px;display:block;"
+            ></canvas>
+            <div class="row" style="margin-top:8px;"><span>루프백 펄스폭</span><strong id="lb_pulse">0.0 µs</strong></div>
+            <div class="row"><span>루프백 듀티비</span><strong id="lb_duty">0.00%</strong></div>
+            <div class="row"><span>루프백 측정 각도</span><strong id="lb_angle">서보모터 꺼짐</strong></div>
+            <div class="row" style="align-items:center;">
+              <span>E-Stop 상태</span>
+              <span
+                id="lb_estop_badge"
+                style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#064e3b;color:#34d399;border:1px solid #10b981;"
+              >
+                <span id="lb_estop_dot" style="width:8px;height:8px;border-radius:50%;background:#34d399;"></span>
+                <span id="lb_estop_text">NORMAL</span>
+              </span>
+            </div>
+            <div
+              id="lb_estop_metrics"
+              style="display:none;margin-top:6px;padding:8px 10px;border-radius:8px;background:#1f1215;border:1px solid #7f1d1d;font-size:12px;line-height:1.55;color:#fca5a5;"
+            >
+              <div>SW 뗌 → E-stop 발생 시간: <strong id="lb_sw_to_estop">-</strong></div>
+              <div>SW 뗌 → 모드 변경 시간: <strong id="lb_sw_to_mode0">-</strong></div>
+              <div>E-stop과 모드 변경 시간 차이: <strong id="lb_mode0_offset">-</strong></div>
+              <canvas
+                id="lb_estop_timeline_canvas"
+                width="340"
+                height="68"
+                style="width:100%;height:68px;margin-top:6px;border-radius:6px;background:#090d16;border:1px solid #3f1d1d;display:block;"
+              ></canvas>
+            </div>
+          </div>
+        </div>
+        
+        <div id="scopeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="scopeModalTitle">
+          <div class="modal-dialog">
+            <div class="modal-header">
+              <span id="scopeModalTitle">GPIO 22 서보 PWM 오실로스코프 (/scope)</span>
+              <div class="modal-actions">
+                <a
+                  href="/scope"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="modal-popout-btn"
+                >
+                  새창에서 열기 ↗
+                </a>
+                <button type="button" class="modal-close-btn" onclick="closeScopeModal()">닫기 ✕</button>
+              </div>
+            </div>
+            <iframe id="scopeModalFrame" class="modal-frame" src="" title="PWM 오실로스코프 상세 화면"></iframe>
+          </div>
+        </div>
+
+        <div class="card" id="card-cds">
+          <button class="card-header" type="button" data-target="card-cds">
+            <span class="header-left">
+              <span>조도센서 (CH2 · LED)</span>
+              <span class="badge" id="badge-cds-state">NORMAL</span>
+              <span class="badge" id="badge-cds-rled">RLED: OFF</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+          <div class="card-body">
+            <div class="big" id="cds_bright_ratio">0.0%</div>
+
+            <div class="meter-wrap">
+              <div class="meter-label-row">
+                <span id="cds_dark_line_label">어두움선 &darr;</span>
+                <span id="cds_bright_line_label">밝음선 &uarr;</span>
+              </div>
+              <div class="cds-bar-track" id="cdsBarTrack">
+                <div class="cds-bar-fill" id="cdsBarFill"></div>
+                <div class="cds-threshold-line dark-line" id="cdsDarkLine" title="어두움 기준선"></div>
+                <div class="cds-threshold-line bright-line" id="cdsBrightLine" title="밝음 기준선"></div>
+              </div>
+            </div>
+
+            <div class="meter-wrap">
+              <div class="meter-label-row">
+                <span>GLED_BRT PWM 그래프</span>
+                <span id="cds_pwm_bar_text">0.0%</span>
+              </div>
+              <div class="pwm-bar-track">
+                <div class="pwm-bar-fill" id="cdsPwmBarFill"></div>
+              </div>
+            </div>
+
+            <div class="row"><span>조명 상태</span><strong id="cds_light_state">-</strong></div>
+            <div class="row"><span>GLED_BRT (PWM)</span><strong id="cds_gled_brt">-</strong></div>
+            <div class="row"><span>RLED_BRT (경고)</span><strong id="cds_rled_brt">-</strong></div>
+            <div class="row"><span>ADC RAW / 범위</span><strong id="cds_raw_info">-</strong></div>
+            <div class="row"><span>센서 전압</span><strong id="cds_voltage">-</strong></div>
+            <div class="row"><span>REQ_CLASSIFY 전송</span><strong id="cds_req_count">-</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="extra-cards-wrap" id="node-b-extra"></div>
+    </section>
+
+    <!-- 3번째 줄: Node C (가속도 · 자이로 센서) -->
+    <section class="node-row-section" id="node-c">
+      <div class="node-header">
+        <span class="node-title">Node C</span>
+        <span class="node-sub">가속도 · 자이로</span>
+      </div>
+    
+      <div class="row-cards-1">
+        <div class="card" id="card-imu">
+          <button class="card-header" type="button" data-target="card-imu">
+            <span class="header-left">
+              <span>가속도 · 자이로 센서</span>
+              <span class="badge" id="badge-imu-conn">STANDBY</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+          <div class="card-body">
+              <div class="row"><span>연결 상태</span><strong id="imu_conn_text">STANDBY</strong></div>
+              <div class="row"><span>Accel (X, Y, Z)</span><strong id="imu_accel">0.000, 0.000, 0.000</strong></div>
+              <div class="row"><span>Gyro (X, Y, Z)</span><strong id="imu_gyro">0.000, 0.000, 0.000</strong></div>
+            
+              <div class="row"><span>기본 Roll / Pitch</span><strong id="imu_raw_rp">0.000° / 0.000°</strong></div>
+              <div class="row"><span>보정 Roll / Pitch</span><strong id="imu_cal_rp">0.000° / 0.000°</strong></div>
+            
+              <!-- 기존 개별 ID를 쓰는 코드가 있을 수 있어 숨김/호환용으로 두거나 아래처럼 분리 가능 -->
+              <div class="row"><span>Roll (보정)</span><strong id="imu_roll">0.000°</strong></div>
+              <div class="row"><span>Pitch (보정)</span><strong id="imu_pitch">0.000°</strong></div>
+            
+              <div class="imu-canvas-wrap" style="margin-top: 12px; display: flex; justify-content: center;">
+                  <canvas
+                    id="imu_attitude_canvas"
+                    width="260"
+                    height="260"
+                    style="width: 240px; height: 240px; border-radius: 50%; background: #0b1120; border: 1px solid #334155; box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);"
+                  ></canvas>
+              </div>
+          </div>
+        </div>
+      </div>
+      <div class="extra-cards-wrap" id="node-c-extra"></div>
+    </section>
+
+    </section>
+  </div>
+
+  <!-- 3. 맨 아래: UART 링크 상태 -->
+  <section class="bottom-uart-section" id="uart-bottom-panel">
+    <div class="bottom-uart-title">
+      <span>UART 링크 상태</span>
+      <!-- .bottom-uart-title 안의 버튼 -->
+        <button type="button" id="openUartModalBtn" class="uart-detail-btn">
+          &rarr; UART 송수신 자세히 보기 &larr;
+        </button>
+      <span class="badge">MULTI-NODE</span>
+    </div>
+    <div class="uart-grid">
+      <div class="uart-subcard" id="uart-subcard-ab">
+        <div class="uart-subcard-head">
+          <span>UART 링크 (Node A-B)</span>
+          <span class="badge link-down" id="badge-uart-ab">LINK_DOWN</span>
+        </div>
+        <div class="row"><span>RX / TX 프레임</span><strong id="uart-ab-frames">0 / 0</strong></div>
+        <div class="row"><span>체크섬 오류</span><strong id="uart-ab-err">0</strong></div>
+        <div class="row"><span>내 업타임</span><strong id="uart-ab-self-up">0s</strong></div>
+        <div class="row"><span>상대 업타임</span><strong id="uart-ab-peer-up">-</strong></div>
+        <div class="row"><span>현재 TX 동작</span><strong id="uart-ab-tx">NONE</strong></div>
+        <div class="row"><span>현재 RX 수신</span><strong id="uart-ab-rx">NONE</strong></div>
+      </div>
+
+      <div class="uart-subcard" id="uart-subcard-bc">
+        <div class="uart-subcard-head">
+          <span>UART 링크 (Node B-C)</span>
+          <span class="badge link-down" id="badge-uart-bc">LINK_DOWN</span>
+        </div>
+        <div class="row"><span>RX / TX 프레임</span><strong id="uart-bc-frames">0 / 0</strong></div>
+        <div class="row"><span>체크섬 오류</span><strong id="uart-bc-err">0</strong></div>
+        <div class="row"><span>내 업타임</span><strong id="uart-bc-self-up">0s</strong></div>
+        <div class="row"><span>상대 업타임</span><strong id="uart-bc-peer-up">-</strong></div>
+        <div class="row"><span>현재 TX 동작</span><strong id="uart-bc-tx">NONE</strong></div>
+        <div class="row"><span>현재 RX 수신</span><strong id="uart-bc-rx">NONE</strong></div>
+      </div>
+    </div>
+  </section>
+  
+  <!-- UART 송수신 상세 모달: </body> 바로 위에 배치 -->
+  <div class="modal-backdrop" id="uartModal" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="uartModalTitle">
+      <div class="modal-header">
+        <h3 class="modal-title" id="uartModalTitle">UART 송수신 상세 모니터 (/api/uart-table)</h3>
+        <div class="modal-header-actions">
+          <a
+            href="/uart_data"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="modal-open-tab-btn"
+          >새창에서 열기</a>
+          <button type="button" class="modal-close-btn" id="closeUartModalBtn">✕ 닫기</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="hb-grid" id="uartHbGrid"></div>
+        <div class="uart-table-wrap">
+          <table class="uart-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>타입</th>
+                <th>경로</th>
+                <th>방향</th>
+                <th>SEQ</th>
+                <th>AGE</th>
+                <th>요약 / 필드</th>
+              </tr>
+            </thead>
+            <tbody id="uartModalTableBody">
+              <tr><td colspan="7">불러오는 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CARD_REGISTRY = [];
+    const CUSTOM_RENDERERS = {};
+
+    function getByPath(obj, pathStr) {
+      if (!obj || !pathStr) return undefined;
+      return pathStr.split(".").reduce((acc, key) => (acc && acc[key] !== undefined ? acc[key] : undefined), obj);
+    }
+
+    function bindToggle(cardEl) {
+      const btn = cardEl.querySelector(".card-header");
+      if (!btn || btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        cardEl.classList.toggle("collapsed");
+      });
+    }
+
+    function buildRegisteredCards() {
+      CARD_REGISTRY.forEach((cfg) => {
+        if (document.getElementById(cfg.id)) return;
+        const nodeKey = String(cfg.node || "B").toUpperCase();
+        const targetMap = {
+          A: "node-a-extra",
+          B: "node-b-extra",
+          C: "node-c-extra",
+        };
+        const container = document.getElementById(targetMap[nodeKey] || "node-b-extra");
+
+        const card = document.createElement("div");
+        card.className = `card${cfg.collapsed ? " collapsed" : ""}`;
+        card.id = cfg.id;
+
+        const badgeText = cfg.badge && cfg.badge.defaultText ? cfg.badge.defaultText : "READY";
+        const rowsHtml = (cfg.rows || [])
+          .map((r, idx) => {
+            const valId = r.valueId || `${cfg.id}-val-${idx}`;
+            r._valId = valId;
+            return `<div class="row"><span>${r.label}</span><strong id="${valId}">${r.defaultText ?? "-"}</strong></div>`;
+          })
+          .join("");
+
+        card.innerHTML = `
+          <button class="card-header" type="button" data-target="${cfg.id}">
+            <span class="header-left">
+              <span>${cfg.title}</span>
+              <span class="badge" id="${cfg.id}-badge">${badgeText}</span>
+            </span>
+            <span class="chevron">▾</span>
+          </button>
+          <div class="card-body">
+            ${rowsHtml}
+          </div>
+        `;
+
+        container.appendChild(card);
+        bindToggle(card);
+      });
+    }
+
+    function updateRegisteredCards(d) {
+      CARD_REGISTRY.forEach((cfg) => {
+        const card = document.getElementById(cfg.id);
+        if (!card) return;
+
+        const badgeEl = document.getElementById(`${cfg.id}-badge`);
+        if (badgeEl && cfg.badge) {
+          if (typeof cfg.badge.formatter === "function") {
+            badgeEl.textContent = cfg.badge.formatter(d);
+          } else if (cfg.badge.path) {
+            const val = getByPath(d, cfg.badge.path);
+            if (val !== undefined && val !== null) badgeEl.textContent = String(val);
+          }
+        }
+
+        (cfg.rows || []).forEach((r) => {
+          const valEl = document.getElementById(r._valId);
+          if (!valEl) return;
+          if (typeof r.formatter === "function") {
+            valEl.textContent = r.formatter(d);
+          } else if (r.path) {
+            const val = getByPath(d, r.path);
+            if (val !== undefined && val !== null) valEl.textContent = String(val);
+          }
+        });
+
+        const isOpen = !card.classList.contains("collapsed");
+        if (isOpen && typeof CUSTOM_RENDERERS[cfg.id] === "function") {
+          CUSTOM_RENDERERS[cfg.id](d);
+        }
+      });
+    }
+
+    document.querySelectorAll(".card").forEach(bindToggle);
+    buildRegisteredCards();
+
+    function isCardOpen(cardId) {
+      const card = document.getElementById(cardId);
+      return card ? !card.classList.contains("collapsed") : true;
+    }
+
+    const lamps = Array.from(document.querySelectorAll("#modeLamps .lamp"));
+    const modeSignalStatus = document.getElementById("mode_signal_status");
+    const RG_CYCLE = [
+      { color: "#ef4444", glow: "0 0 8px rgba(239, 68, 68, 0.8)" },
+      { color: "#22c55e", glow: "0 0 8px rgba(34, 197, 94, 0.8)" },
+    ];
+    let latestMode = "MODE_START";
+
+    function renderModeLamps(mode) {
+      const m = (mode || "").toUpperCase();
+      modeSignalStatus.textContent = m || "NONE";
+
+      if (m === "MODE_START") {
+        const step = Math.floor(Date.now() / 500) % RG_CYCLE.length;
+        const rg = RG_CYCLE[step];
+        lamps.forEach((lamp) => {
+          lamp.style.backgroundColor = rg.color;
+          lamp.style.boxShadow = rg.glow;
+        });
+        return;
+      }
+
+      const modeMap = {
+        MODE0: 0,
+        MODE1: 1,
+        MODE2: 2,
+        MODE3: 3,
+        MODE4: 4,
+      };
+      const activeIdx = Object.prototype.hasOwnProperty.call(modeMap, m) ? modeMap[m] : -1;
+
+      lamps.forEach((lamp, idx) => {
+        if (idx === activeIdx) {
+          lamp.style.backgroundColor = "#22c55e";
+          lamp.style.boxShadow = "0 0 8px rgba(34, 197, 94, 0.8)";
+        } else {
+          lamp.style.backgroundColor = "#4b5563";
+          lamp.style.boxShadow = "0 0 0 1px #374151";
+        }
+      });
+    }
+
+    setInterval(() => {
+      if ((latestMode || "").toUpperCase() === "MODE_START") {
+        renderModeLamps(latestMode);
+      }
+    }, 100);
+
+    const joyCanvas = document.getElementById("joyCanvas");
+    const joyCtx = joyCanvas.getContext("2d");
+
+    const servoCanvas = document.getElementById("servoCanvas");
+    const servoCtx = servoCanvas.getContext("2d");
+
+    function drawJoystick(d) {
+      if (!isCardOpen("card-joystick")) return;
+
+      const w = joyCanvas.width;
+      const h = joyCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxRadius = Math.min(w, h) / 2 - 14;
+      const originRadius = maxRadius * 0.25;
+
+      joyCtx.clearRect(0, 0, w, h);
+
+      joyCtx.strokeStyle = "#263244";
+      joyCtx.lineWidth = 1;
+      joyCtx.beginPath();
+      joyCtx.moveTo(cx - maxRadius, cy);
+      joyCtx.lineTo(cx + maxRadius, cy);
+      joyCtx.moveTo(cx, cy - maxRadius);
+      joyCtx.lineTo(cx, cy + maxRadius);
+      joyCtx.stroke();
+
+      joyCtx.strokeStyle = "#4b5563";
+      joyCtx.lineWidth = 2;
+      joyCtx.setLineDash([]);
+      joyCtx.beginPath();
+      joyCtx.arc(cx, cy, maxRadius, 0, Math.PI * 2);
+      joyCtx.stroke();
+
+      joyCtx.strokeStyle = "#9ca3af";
+      joyCtx.lineWidth = 1.5;
+      joyCtx.setLineDash([5, 5]);
+      joyCtx.beginPath();
+      joyCtx.arc(cx, cy, originRadius, 0, Math.PI * 2);
+      joyCtx.stroke();
+      joyCtx.setLineDash([]);
+
+      const nx = Math.max(-1, Math.min(1, (d.raw_x - 2048) / 2048));
+      const ny = Math.max(-1, Math.min(1, (d.raw_y - 2048) / 2048));
+
+      let px = cx + nx * maxRadius;
+      let py = cy - ny * maxRadius;
+
+      const dx = px - cx;
+      const dy = py - cy;
+      const distPx = Math.hypot(dx, dy);
+      if (distPx > maxRadius && distPx > 0) {
+        px = cx + (dx / distPx) * maxRadius;
+        py = cy + (dy / distPx) * maxRadius;
+      }
+
+      let dotColor = d.at_origin ? "#9ca3af" : "#facc15";
+      if (d.sw_status === "ON") {
+        dotColor = "#ef4444";
+      }
+
+      joyCtx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      joyCtx.lineWidth = 1.5;
+      joyCtx.beginPath();
+      joyCtx.moveTo(cx, cy);
+      joyCtx.lineTo(px, py);
+      joyCtx.stroke();
+
+      joyCtx.fillStyle = dotColor;
+      joyCtx.beginPath();
+      joyCtx.arc(px, py, 9, 0, Math.PI * 2);
+      joyCtx.fill();
+
+      joyCtx.strokeStyle = "#111827";
+      joyCtx.lineWidth = 2;
+      joyCtx.stroke();
+    }
+
+    function servoDegToCanvasRad(deg) {
+      return (-Math.PI / 2) + (deg * Math.PI / 180);
+    }
+
+    function drawServo(d) {
+      if (!isCardOpen("card-servo")) return;
+    
+      const w = servoCanvas.width;
+      const h = servoCanvas.height;
+      const pivotX = w / 2;
+      const pivotY = h - 28;
+      const armLength = 122;
+      const arcRadius = 98;
+    
+      servoCtx.clearRect(0, 0, w, h);
+    
+      servoCtx.fillStyle = "#374151";
+      servoCtx.fillRect(pivotX - 55, pivotY, 110, 14);
+    
+      const startRad = servoDegToCanvasRad(-40);
+      const endRad = servoDegToCanvasRad(40);
+    
+      servoCtx.strokeStyle = "#263244";
+      servoCtx.lineWidth = 14;
+      servoCtx.beginPath();
+      servoCtx.arc(pivotX, pivotY, arcRadius, startRad, endRad);
+      servoCtx.stroke();
+    
+      const rawAngle = Number(d && d.servo_angle);
+      const safeAngle = Number.isFinite(rawAngle) ? rawAngle : 0;
+      const clampedAngle = Math.max(-40, Math.min(40, safeAngle));
+      const zeroRad = servoDegToCanvasRad(0);
+      const curRad = servoDegToCanvasRad(clampedAngle);
+    
+      const pwmActive = Boolean(d && d.pwm_active);
+      const manualXActive = Boolean(d && d.manual_x_active);
+      const modeUpper = String((d && d.current_mode) || "").toUpperCase();
+      const isStandbyMode = modeUpper === "MODE1" || modeUpper === "MODE3";
+    
+      let activeColor = "#38bdf8";
+      let statusLabel = "PWM: RUN";
+      let statusColor = "#e5e7eb";
+    
+      if (!pwmActive) {
+        activeColor = "#6b7280";
+        statusLabel = "PWM: STOP";
+        statusColor = "#f87171";
+      } else if (manualXActive) {
+        activeColor = "#34d399";
+        statusLabel = "PWM: MANUAL-X";
+        statusColor = "#6ee7b7";
+      } else if (isStandbyMode) {
+        activeColor = "#f9a8d4";
+        statusLabel = `PWM: STANDBY (${modeUpper})`;
+        statusColor = "#fbcfe8";
+      }
+    
+      servoCtx.strokeStyle = activeColor;
+      servoCtx.lineWidth = 14;
+      servoCtx.beginPath();
+      servoCtx.arc(pivotX, pivotY, arcRadius, Math.min(zeroRad, curRad), Math.max(zeroRad, curRad));
+      servoCtx.stroke();
+    
+      const ticks = [
+        { deg: -40, label: "-40°" },
+        { deg: 0, label: "0°" },
+        { deg: 40, label: "+40°" },
+      ];
+      servoCtx.font = "11px sans-serif";
+      servoCtx.textAlign = "center";
+    
+      for (const t of ticks) {
+        const rad = servoDegToCanvasRad(t.deg);
+        const x1 = pivotX + Math.cos(rad) * (arcRadius - 10);
+        const y1 = pivotY + Math.sin(rad) * (arcRadius - 10);
+        const x2 = pivotX + Math.cos(rad) * (arcRadius + 10);
+        const y2 = pivotY + Math.sin(rad) * (arcRadius + 10);
+        const lx = pivotX + Math.cos(rad) * (arcRadius + 24);
+        const ly = pivotY + Math.sin(rad) * (arcRadius + 24);
+    
+        servoCtx.strokeStyle = "#9ca3af";
+        servoCtx.lineWidth = t.deg === 0 ? 2 : 1.5;
+        servoCtx.beginPath();
+        servoCtx.moveTo(x1, y1);
+        servoCtx.lineTo(x2, y2);
+        servoCtx.stroke();
+    
+        servoCtx.fillStyle = "#d1d5db";
+        servoCtx.fillText(t.label, lx, ly + 4);
+      }
+    
+      const tipX = pivotX + Math.cos(curRad) * armLength;
+      const tipY = pivotY + Math.sin(curRad) * armLength;
+    
+      servoCtx.strokeStyle = activeColor;
+      servoCtx.lineWidth = 6;
+      servoCtx.lineCap = "round";
+      servoCtx.beginPath();
+      servoCtx.moveTo(pivotX, pivotY);
+      servoCtx.lineTo(tipX, tipY);
+      servoCtx.stroke();
+    
+      servoCtx.fillStyle = activeColor;
+      servoCtx.beginPath();
+      servoCtx.arc(tipX, tipY, 7, 0, Math.PI * 2);
+      servoCtx.fill();
+    
+      servoCtx.fillStyle = "#f9fafb";
+      servoCtx.beginPath();
+      servoCtx.arc(pivotX, pivotY, 8, 0, Math.PI * 2);
+      servoCtx.fill();
+      servoCtx.strokeStyle = "#111827";
+      servoCtx.lineWidth = 2;
+      servoCtx.stroke();
+    
+      servoCtx.fillStyle = statusColor;
+      servoCtx.font = "bold 12px sans-serif";
+      servoCtx.textAlign = "left";
+      servoCtx.fillText(statusLabel, 10, 20);
+    }
+
+    function rawToBrightPct(rawVal, minRaw, maxRaw) {
+      const span = Math.max(1, maxRaw - minRaw);
+      const clamped = Math.max(minRaw, Math.min(maxRaw, rawVal));
+      return Math.max(0, Math.min(100, (1.0 - (clamped - minRaw) / span) * 100.0));
+    }
+    
+    function applyStatusPillStyle(el, statusText) {
+      if (!el) return;
+      el.textContent = statusText;
+    
+      if (statusText === "LIVE") {
+        el.style.backgroundColor = "#10b981";
+        el.style.color = "#052e16";
+        el.style.borderColor = "#34d399";
+      } else if (statusText === "LINK_DOWN") {
+        el.style.backgroundColor = "#ef4444";
+        el.style.color = "#ffffff";
+        el.style.borderColor = "#f87171";
+      } else {
+        // STANDBY
+        el.style.backgroundColor = "#334155";
+        el.style.color = "#cbd5e1";
+        el.style.borderColor = "#64748b";
+      }
+    }
+    
+    const CNN_IMAGE_SCALE = 1.5; // 사진 확대 배율 (1.5배)
+    const CNN_IMAGE_PIXELATED = false; // 저해상도 픽셀을 선명하게 띄울지 여부 (true면 pixelated)
+    
+    let _lastCnnPhotoRev = null;
+    
+    function applyCnnImageScale(imgEl, imgWrap) {
+      if (!imgEl) return;
+    
+      if (imgWrap) {
+        imgWrap.style.maxWidth = "";
+        imgWrap.style.maxHeight = "";
+        imgWrap.style.overflow = "hidden";
+        imgWrap.style.display = "flex";
+        imgWrap.style.alignItems = "center";
+        imgWrap.style.justifyContent = "center";
+      }
+    
+      imgEl.style.transform = "none";
+      imgEl.style.transformOrigin = "center center";
+      imgEl.style.maxWidth = "100%";
+      imgEl.style.maxHeight = "none";
+      imgEl.style.imageRendering = CNN_IMAGE_PIXELATED ? "pixelated" : "auto";
+    
+      if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+        imgEl.style.width = `${Math.round(imgEl.naturalWidth * CNN_IMAGE_SCALE)}px`;
+        imgEl.style.height = "auto";
+      } else {
+        imgEl.style.width = "auto";
+        imgEl.style.height = "auto";
+      }
+    }
+    
+    let _prevRawMode = null;
+    let _wasOutOfMode23 = false;
+    let _restoredLabelTarget = null;
+    let _lastSeenLabelForRestore = null;
+    let _lastCnnSnapshotSig = null;
+    
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+    
+    function renderCnnLabelWithPreviousTag(labelText, showPreviousBadge) {
+      const safeLabel = escapeHtml(labelText);
+      if (!showPreviousBadge) {
+        return safeLabel;
+      }
+      return `${safeLabel} <span style="color:#f87171; font-size:0.72em; font-weight:700; margin-left:6px; vertical-align:middle;">[이전에 추론한 물체]</span>`;
+    }
+    
+    function updateNodeACard(d) {
+      const cnn = (d && d.cnn) || {};
+      const linkDown = Boolean(d && d.uart_link && d.uart_link.link_down);
+    
+      if (d && d.bt_save_mode !== undefined && typeof renderBtSaveModeButton === "function") {
+        renderBtSaveModeButton(d.bt_save_mode);
+      }
+    
+      const rawMode = String((d && d.current_mode) || "").trim().toUpperCase().replaceAll("_", "");
+      const isMode2Or3 = rawMode === "MODE2" || rawMode === "MODE3";
+    
+      if (_prevRawMode !== null) {
+        const wasMode23 = _prevRawMode === "MODE2" || _prevRawMode === "MODE3";
+        if (wasMode23 && !isMode2Or3) {
+          _wasOutOfMode23 = true;
+        } else if (!wasMode23 && isMode2Or3 && _wasOutOfMode23) {
+          _restoredLabelTarget = _lastSeenLabelForRestore;
+          _wasOutOfMode23 = false;
+        }
+      }
+      _prevRawMode = rawMode;
+    
+      const active = !linkDown && isMode2Or3 && Boolean(cnn.active);
+      const waitingText = "물체 인식 대기 중..";
+    
+      const statusText = linkDown ? "LINK_DOWN" : (active ? "LIVE" : "STANDBY");
+      applyStatusPillStyle(document.getElementById("badge-cnn-active"), statusText);
+      applyStatusPillStyle(document.getElementById("cnn_active_text"), statusText);
+    
+      const labelEl = document.getElementById("cnn_label");
+      if (labelEl) {
+        if (active) {
+          const currentLabel = cnn.label || waitingText;
+          const snapSig = `${currentLabel}|${Number(cnn.confidence ?? 0).toFixed(1)}|${Number(cnn.inference_ms ?? 0).toFixed(1)}|${cnn.bt_photo_rev || ""}`;
+    
+          if (_restoredLabelTarget) {
+            if (currentLabel !== _restoredLabelTarget) {
+              _restoredLabelTarget = null;
+            } else if (_lastCnnSnapshotSig !== null && snapSig !== _lastCnnSnapshotSig) {
+              // 같은 물체가 다시 추론된 새 스냅샷이 들어오면 이전 표시 해제
+              _restoredLabelTarget = null;
+            }
+          }
+    
+          _lastSeenLabelForRestore = currentLabel;
+          _lastCnnSnapshotSig = snapSig;
+    
+          const showPrevBadge = Boolean(_restoredLabelTarget && currentLabel === _restoredLabelTarget);
+          labelEl.innerHTML = renderCnnLabelWithPreviousTag(currentLabel, showPrevBadge);
+        } else {
+          labelEl.textContent = waitingText;
+        }
+      }
+    
+      const confSection = document.getElementById("cnn_confidence_section");
+      const inferSection = document.getElementById("cnn_inference_section");
+    
+      if (confSection) {
+        confSection.style.display = linkDown ? "none" : "";
+      }
+      if (inferSection) {
+        inferSection.style.display = linkDown ? "none" : "";
+      }
+    
+      const rawConf = Number(cnn.confidence ?? 0);
+      const clampedConf = Number.isNaN(rawConf) ? 0 : Math.max(0, Math.min(100, rawConf));
+      const rawInfer = Number(cnn.inference_ms ?? 0);
+      const safeInfer = Number.isNaN(rawInfer) ? 0 : Math.max(0, rawInfer);
+    
+      document.getElementById("cnn_confidence").textContent = `${clampedConf.toFixed(1)}%`;
+      document.getElementById("cnn_inference_ms").textContent = `${safeInfer.toFixed(1)} ms`;
+    
+      // 신뢰도 LIVE / STANDBY 표시 전환
+      const confLiveWrap = document.getElementById("cnn_confidence_live_wrap");
+      const confStandbyDash = document.getElementById("cnn_confidence_standby");
+      const barWrap = document.getElementById("cnn_confidence_bar_wrap");
+      const barEl = document.getElementById("cnn_confidence_bar");
+    
+      if (confLiveWrap) {
+        confLiveWrap.style.display = active ? "" : "none";
+      }
+      if (confStandbyDash) {
+        confStandbyDash.style.display = active ? "none" : "";
+      }
+      if (barWrap) {
+        barWrap.style.display = active ? "" : "none";
+      }
+    
+      if (barEl) {
+        barEl.style.width = active ? `${clampedConf}%` : "0%";
+    
+        if (clampedConf >= 80) {
+          barEl.style.backgroundColor = "#34d399";
+        } else if (clampedConf >= 50) {
+          barEl.style.backgroundColor = "#fbbf24";
+        } else {
+          barEl.style.backgroundColor = "#f87171";
+        }
+      }
+    
+      // 추론 시간 LIVE / STANDBY 표시 전환
+      const inferLiveWrap = document.getElementById("cnn_inference_live_wrap");
+      const inferStandbyDash = document.getElementById("cnn_inference_standby");
+    
+      if (inferLiveWrap) {
+        inferLiveWrap.style.display = active ? "" : "none";
+      }
+      if (inferStandbyDash) {
+        inferStandbyDash.style.display = active ? "none" : "";
+      }
+    
+      const imgWrap = document.getElementById("cnn_object_image_wrap");
+      const imgEl = document.getElementById("cnn_object_image");
+      const imgPlaceholder = document.getElementById("cnn_object_image_placeholder");
+    
+      if (imgWrap) {
+        imgWrap.style.display = linkDown ? "none" : "flex";
+      }
+    
+      if (imgEl && imgPlaceholder) {
+        imgEl.onload = () => {
+          applyCnnImageScale(imgEl, imgWrap);
+        };
+    
+        const matched = cnn.bt_photo_matched !== undefined ? Boolean(cnn.bt_photo_matched) : true;
+        const hasPhoto = Boolean(matched && cnn.bt_photo_available && cnn.bt_photo_url);
+        const photoRev = cnn.bt_photo_rev || cnn.bt_photo_url || null;
+    
+        if (hasPhoto && !linkDown && isMode2Or3) {
+          if (photoRev !== _lastCnnPhotoRev) {
+            _lastCnnPhotoRev = photoRev;
+            imgEl.src = cnn.bt_photo_url;
+          }
+          if (imgEl.complete && imgEl.naturalWidth > 0) {
+            applyCnnImageScale(imgEl, imgWrap);
+          }
+          imgEl.style.display = "";
+          imgPlaceholder.style.display = "none";
+        } else {
+          _lastCnnPhotoRev = null;
+          imgEl.removeAttribute("src");
+          imgEl.style.display = "none";
+          imgEl.style.width = "";
+          imgEl.style.height = "";
+          imgEl.style.transform = "";
+          imgPlaceholder.style.display = "";
+    
+          imgPlaceholder.textContent = !isMode2Or3
+            ? "모드 2/3에서 추론 및 이미지가 표시됩니다."
+            : (cnn.bt_not_saved
+                ? `이미지 없음 / 저장 안 됨${cnn.bt_keyword ? ` (${cnn.bt_keyword})` : ""}`
+                : (active ? `${cnn.label || "추론 성공"} · 이미지 확인 중..` : waitingText));
+        }
+      }
+    }
+    
+    let _currentBtSaveMode = 0;
+    
+    function renderBtSaveModeButton(mode) {
+      _currentBtSaveMode = Number(mode) === 1 ? 1 : 0;
+      const btn = document.getElementById("btn-bt-save-mode");
+      if (!btn) return;
+    
+      if (_currentBtSaveMode === 1) {
+        btn.textContent = "저장 모드: DISK (1) · 클릭해 RAM(0) 전환";
+        btn.style.backgroundColor = "#065f46";
+        btn.style.borderColor = "#34d399";
+        btn.style.color = "#ecfdf5";
+      } else {
+        btn.textContent = "저장 모드: RAM (0) · 클릭해 DISK(1) 전환";
+        btn.style.backgroundColor = "#1e3a8a";
+        btn.style.borderColor = "#60a5fa";
+        btn.style.color = "#eff6ff";
+      }
+    }
+    
+    async function fetchBtSaveMode() {
+      try {
+        const res = await fetch("/api/bt-save-mode", { cache: "no-store" });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          renderBtSaveModeButton(data.bt_save_mode);
+        }
+      } catch (err) {
+        console.error("저장 모드 초기 조회 실패:", err);
+      }
+    }
+    
+    async function toggleBtSaveMode() {
+      const nextMode = _currentBtSaveMode === 1 ? 0 : 1;
+      try {
+        const res = await fetch("/api/bt-save-mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: nextMode }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          renderBtSaveModeButton(data.bt_save_mode);
+        }
+      } catch (err) {
+        console.error("저장 모드 변경 실패:", err);
+      }
+    }
+    
+    document.addEventListener("DOMContentLoaded", () => {
+      fetchBtSaveMode();
+    });
+
+    function updateNodeCCard(d) {
+      const imu = d?.imu || {};
+      const conn = Boolean(imu.connected);
+      const a = imu.accel || { x: 0, y: 0, z: 0 };
+      const g = imu.gyro || { x: 0, y: 0, z: 0 };
+    
+      const badgeEl = document.getElementById("badge-imu-conn");
+      const connTextEl = document.getElementById("imu_conn_text");
+      const accelEl = document.getElementById("imu_accel");
+      const gyroEl = document.getElementById("imu_gyro");
+      const rawRpEl = document.getElementById("imu_raw_rp");
+      const calRpEl = document.getElementById("imu_cal_rp");
+      const rollEl = document.getElementById("imu_roll");
+      const pitchEl = document.getElementById("imu_pitch");
+    
+      const statusText = conn ? "LIVE" : "STANDBY";
+      if (badgeEl) badgeEl.textContent = statusText;
+      if (connTextEl) connTextEl.textContent = statusText;
+    
+      if (accelEl) {
+        accelEl.textContent = `${fmt3(a.x)}, ${fmt3(a.y)}, ${fmt3(a.z)}`;
+      }
+      if (gyroEl) {
+        gyroEl.textContent = `${fmt3(g.x)}, ${fmt3(g.y)}, ${fmt3(g.z)}`;
+      }
+    
+      if (conn) {
+        const { raw, calibrated } = calcRollPitchPair(a);
+    
+        if (rawRpEl) {
+          rawRpEl.textContent = `${fmtAngleDeg3(raw.roll)} / ${fmtAngleDeg3(raw.pitch)}`;
+        }
+        if (calRpEl) {
+          calRpEl.textContent = `${fmtAngleDeg3(calibrated.roll)} / ${fmtAngleDeg3(calibrated.pitch)}`;
+        }
+        if (rollEl) rollEl.textContent = fmtAngleDeg3(calibrated.roll);
+        if (pitchEl) pitchEl.textContent = fmtAngleDeg3(calibrated.pitch);
+    
+        drawImuAttitudeCanvas(calibrated.roll, calibrated.pitch, true);
+      } else {
+        if (rawRpEl) rawRpEl.textContent = "0.000° / 0.000°";
+        if (calRpEl) calRpEl.textContent = "0.000° / 0.000°";
+        if (rollEl) rollEl.textContent = "0.000°";
+        if (pitchEl) pitchEl.textContent = "0.000°";
+        drawImuAttitudeCanvas(0.0, 0.0, false);
+      }
+    }
+
+    function updateCdsCard(d) {
+      const cds = d.cds || {};
+      const uartAb = d.uart_link || {};
+
+      const ratio = Math.max(0, Math.min(100, Number(cds.bright_ratio ?? 0)));
+      const gledBrt = Math.max(0, Math.min(100, Number(cds.gled_brt ?? 0)));
+      const rledBrt = cds.rled_brt || (cds.red_led_on ? "ON" : "OFF");
+      const lightState = cds.light_state || (cds.is_dark ? "LOW_LIGHT" : "NORMAL");
+      const raw = Number(cds.raw ?? cds.cds_raw ?? 0);
+      const clampedRaw = Number(cds.clamped_raw ?? raw);
+      const voltage = Number(cds.voltage ?? cds.cds_voltage ?? 0);
+      const reqCount = Number(uartAb.req_classify_count ?? 0);
+
+      const minRaw = 600;
+      const maxRaw = 3500;
+      const brightTh = 1200;
+      const darkTh = 2800;
+
+      const brightLinePct = rawToBrightPct(brightTh, minRaw, maxRaw);
+      const darkLinePct = rawToBrightPct(darkTh, minRaw, maxRaw);
+
+      document.getElementById("cds_bright_ratio").textContent = `${ratio.toFixed(1)}%`;
+      document.getElementById("cds_light_state").textContent = lightState;
+      document.getElementById("cds_gled_brt").textContent = `${gledBrt.toFixed(1)}%`;
+      document.getElementById("cds_rled_brt").textContent = rledBrt;
+      document.getElementById("cds_raw_info").textContent = `${raw} (rng:${clampedRaw})`;
+      document.getElementById("cds_voltage").textContent = `${voltage.toFixed(2)}V`;
+      document.getElementById("cds_req_count").textContent = `${reqCount}회`;
+
+      let cdsBarColor = "#2dd4bf";
+      if (gledBrt <= 0.0) {
+        cdsBarColor = "#ef4444";
+      } else if (ratio >= brightLinePct) {
+        cdsBarColor = "#00CCFF";
+      }
+
+      const barFill = document.getElementById("cdsBarFill");
+      barFill.style.width = `${ratio.toFixed(1)}%`;
+      barFill.style.backgroundColor = cdsBarColor;
+
+      document.getElementById("cdsDarkLine").style.left = `${darkLinePct.toFixed(1)}%`;
+      document.getElementById("cdsBrightLine").style.left = `${brightLinePct.toFixed(1)}%`;
+      document.getElementById("cds_dark_line_label").textContent = `어두움선 ${darkLinePct.toFixed(0)}% 이하`;
+      document.getElementById("cds_bright_line_label").textContent = `밝음선 ${brightLinePct.toFixed(0)}% 이상`;
+
+      document.getElementById("cdsPwmBarFill").style.width = `${gledBrt.toFixed(1)}%`;
+      document.getElementById("cds_pwm_bar_text").textContent = `${gledBrt.toFixed(1)}%`;
+
+      const isRledOn = String(rledBrt).toUpperCase() === "ON";
+      const stateBadge = document.getElementById("badge-cds-state");
+      const rledBadge = document.getElementById("badge-cds-rled");
+      stateBadge.textContent = lightState;
+      rledBadge.textContent = `RLED: ${rledBrt}`;
+      rledBadge.style.backgroundColor = isRledOn ? "#991b1b" : "#374151";
+      rledBadge.style.color = isRledOn ? "#fecaca" : "#e5e7eb";
+    }
+
+    function renderSingleUartCard(prefix, u) {
+      const linkObj = u || {};
+      const isDown = linkObj.link_down === undefined || linkObj.link_down === null ? true : Boolean(linkObj.link_down);
+      const badgeEl = document.getElementById(`badge-uart-${prefix}`);
+
+      if (badgeEl) {
+        badgeEl.textContent = isDown ? "LINK_DOWN" : "ONLINE";
+        badgeEl.classList.toggle("link-down", isDown);
+      }
+
+      document.getElementById(`uart-${prefix}-frames`).textContent =
+        `${linkObj.rx_frames ?? 0} / ${linkObj.tx_frames ?? 0}`;
+      document.getElementById(`uart-${prefix}-err`).textContent =
+        `${linkObj.checksum_errors ?? 0}`;
+      document.getElementById(`uart-${prefix}-self-up`).textContent =
+        linkObj.self_uptime_s !== undefined && linkObj.self_uptime_s !== null ? `${linkObj.self_uptime_s}s` : "0s";
+      document.getElementById(`uart-${prefix}-peer-up`).textContent =
+        linkObj.peer_uptime_s !== undefined && linkObj.peer_uptime_s !== null ? `${linkObj.peer_uptime_s}s` : "-";
+      document.getElementById(`uart-${prefix}-tx`).textContent =
+        linkObj.last_tx || "NONE";
+      document.getElementById(`uart-${prefix}-rx`).textContent =
+        linkObj.last_rx || "NONE";
+    }
+
+    function updateBottomUartSection(d) {
+      renderSingleUartCard("ab", d.uart_link);
+      renderSingleUartCard("bc", d.uart_link_bc || d.uart_bc);
+    }
+
+    async function refreshState() {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        const d = await res.json();
+
+        latestMode = d.current_mode || "NONE";
+        renderModeLamps(latestMode);
+
+        const sign = d.servo_angle > 0 ? "+" : "";
+        document.getElementById("servo_angle").textContent = `${sign}${d.servo_angle.toFixed(1)}°`;
+        document.getElementById("pwm_active").textContent = d.pwm_active ? "RUN" : "STOP";
+        document.getElementById("manual_x_active").textContent = d.manual_x_active ? "ON" : "OFF";
+        document.getElementById("duty_cycle").textContent = `${d.duty_cycle.toFixed(2)}%`;
+        document.getElementById("current_mode").textContent = d.current_mode;
+
+        document.getElementById("dir_str").textContent = d.dir_str;
+        document.getElementById("sw_status").textContent = d.sw_status;
+        document.getElementById("hold_s").textContent = `${d.hold_s.toFixed(1)}s`;
+        document.getElementById("angle_dist").textContent = `${d.joy_angle.toFixed(1)}° / ${d.joy_distance.toFixed(1)}`;
+        document.getElementById("xy_raw").textContent = `X=${d.raw_x} (${d.volt_x.toFixed(2)}V), Y=${d.raw_y} (${d.volt_y.toFixed(2)}V)`;
+        document.getElementById("at_origin").textContent = d.at_origin ? "ORIG (원점)" : "MOVE";
+        document.getElementById("last_log").textContent = d.last_log;
+
+        document.getElementById("badge-joy-origin").textContent = d.at_origin ? "ORIG" : "MOVE";
+        document.getElementById("badge-joy-sw").textContent = `SW: ${d.sw_status}`;
+        document.getElementById("badge-servo-pwm").textContent = d.pwm_active ? "RUN" : "STOP";
+        document.getElementById("badge-servo-mode").textContent = d.current_mode;
+
+        updateNodeACard(d);
+        updateCdsCard(d);
+        updateNodeCCard(d);
+        updateRegisteredCards(d);
+        updateBottomUartSection(d);
+
+        drawJoystick(d);
+        drawServo(d);
+      } catch (e) {
+        document.getElementById("last_log").textContent = `상태 조회 오류: ${e}`;
+      }
+    }
+
+    renderModeLamps(latestMode);
+    refreshState();
+    setInterval(refreshState, 100);
+    
+    
+    // ==================================== 추가 코드 ==================================== //
+    
+    
+    const uartModal = document.getElementById("uartModal");
+    const openUartModalBtn = document.getElementById("openUartModalBtn");
+    const closeUartModalBtn = document.getElementById("closeUartModalBtn");
+    const uartHbGrid = document.getElementById("uartHbGrid");
+    const uartModalTableBody = document.getElementById("uartModalTableBody");
+    let uartModalTimer = null;
+
+    function renderUartHbGrid(hb) {
+      if (!hb || !uartHbGrid) return;
+      const items = [
+        { key: "ab_tx", label: "A-B TX (0x0E)", dir: 0 },
+        { key: "ab_rx", label: "A-B RX (0x0E)", dir: 1 },
+        { key: "bc_tx", label: "B-C TX (0x0E)", dir: 0 },
+        { key: "bc_rx", label: "B-C RX (0x0E)", dir: 1 },
+      ];
+      uartHbGrid.innerHTML = items.map((it) => {
+        const slot = hb[it.key] || {};
+        let toneCls = "";
+        if (slot.alert_3s) {
+          toneCls = " alert";
+        } else if (slot.active) {
+          toneCls = it.dir === 0 ? " tx" : " rx";
+        }
+
+        const stateText = slot.alert_3s
+          ? "3s 경과 (통신 에러!)"
+          : (slot.active ? "ACTIVE" : "NONE");
+        const ageText = slot.age_s !== null && slot.age_s !== undefined ? `${slot.age_s}s` : "-";
+        const seqText = slot.seq !== null && slot.seq !== undefined ? slot.seq : "-";
+        const upText =
+          slot.uptime_s !== null && slot.uptime_s !== undefined ? `${slot.uptime_s}s` : "-";
+
+        return `
+          <div class="hb-box${toneCls}">
+            <div><strong>${it.label}</strong></div>
+            <div>상태: ${stateText} | SEQ: ${seqText}</div>
+            <div>경과: ${ageText} | UP: ${upText}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderUartModalTable(rows) {
+      if (!uartModalTableBody) return;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        uartModalTableBody.innerHTML = `<tr><td colspan="7">데이터 없음</td></tr>`;
+        return;
+      }
+      uartModalTableBody.innerHTML = rows.map((r) => {
+        let rowCls = "";
+        if (r.stale_10s) {
+          rowCls = "stale";
+        } else if (!r.received) {
+          rowCls = "unreceived";
+        } else if (r.dir_code === 0) {
+          rowCls = "tx-row";
+        } else if (r.dir_code === 1) {
+          rowCls = "rx-row";
+        }
+
+        const clsAttr = rowCls ? ` class="${rowCls}"` : "";
+        const ageNum = Number(r.age_s);
+        let ageText = "-";
+        if (r.age_s !== null && r.age_s !== undefined && r.age_s !== "" && !Number.isNaN(ageNum)) {
+          ageText = ageNum > 100 ? "---" : `${ageNum.toFixed(1)}s`;
+        }
+        const seqText = r.seq !== null && r.seq !== undefined ? r.seq : "-";
+        return `
+          <tr${clsAttr}>
+            <td>${r.type_hex ?? "-"}</td>
+            <td>${r.name ?? "-"}</td>
+            <td>${r.source ?? "-"}</td>
+            <td>${r.direction ?? "-"}</td>
+            <td>${seqText}</td>
+            <td>${ageText}</td>
+            <td>${r.summary ?? "-"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function refreshUartModalData() {
+      try {
+        const res = await fetch("/api/uart-table", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderUartHbGrid(data.hb_grid);
+        renderUartModalTable(data.rows);
+      } catch (_) {
+        // 일시적 네트워크 오류 무시
+      }
+    }
+
+    function openUartModal() {
+      if (!uartModal) return;
+      uartModal.classList.add("open");
+      uartModal.setAttribute("aria-hidden", "false");
+      refreshUartModalData();
+      if (!uartModalTimer) {
+        uartModalTimer = setInterval(refreshUartModalData, 100);
+      }
+    }
+
+    function closeUartModal() {
+      if (!uartModal) return;
+      uartModal.classList.remove("open");
+      uartModal.setAttribute("aria-hidden", "true");
+      if (uartModalTimer) {
+        clearInterval(uartModalTimer);
+        uartModalTimer = null;
+      }
+    }
+
+    if (openUartModalBtn) openUartModalBtn.addEventListener("click", openUartModal);
+    if (closeUartModalBtn) closeUartModalBtn.addEventListener("click", closeUartModal);
+    if (uartModal) {
+      uartModal.addEventListener("click", (e) => {
+        if (e.target === uartModal) closeUartModal();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && uartModal && uartModal.classList.contains("open")) {
+        closeUartModal();
+      }
+    });
+    
+    
+    // ====== 아래는 서보모터 그래프 그리는 부분 ====== //
+
+    (function () {
+      const lbCanvas = document.getElementById("loopbackScopeCanvas");
+      if (!lbCanvas) return;
+      const lbCtx = lbCanvas.getContext("2d");
+
+      const W = lbCanvas.width;
+      const H = lbCanvas.height;
+      const PAD_L = 78;
+      const PAD_R = 14;
+      const PAD_T = 22;
+      const PAD_B = 26;
+      const PW = W - PAD_L - PAD_R;
+      const PH = H - PAD_T - PAD_B;
+      const HALF_US = 25000.0; // -25ms ~ +25ms
+
+      function tToX(tUs) {
+        return PAD_L + ((tUs + HALF_US) / (2.0 * HALF_US)) * PW;
+      }
+
+      function levelToY(lvl) {
+        return lvl ? (PAD_T + PH * 0.22) : (PAD_T + PH * 0.78);
+      }
+
+      function drawLoopbackGrid() {
+        lbCtx.fillStyle = "#030712";
+        lbCtx.fillRect(0, 0, W, H);
+
+        for (let t = -25000; t <= 25000; t += 5000) {
+          const x = tToX(t);
+          const isMajor = (Math.abs(t) % 10000) === 0 || t === 0;
+          lbCtx.strokeStyle = isMajor ? "#1e2f49" : "#0e1829";
+          lbCtx.lineWidth = isMajor ? 1 : 0.75;
+          lbCtx.beginPath();
+          lbCtx.moveTo(x, PAD_T);
+          lbCtx.lineTo(x, PAD_T + PH);
+          lbCtx.stroke();
+
+          if (Math.abs(t) === 25000 || Math.abs(t) === 10000) {
+            lbCtx.fillStyle = "#94a3b8";
+            lbCtx.font = "10px monospace";
+            lbCtx.fillText((t / 1000) + "ms", x - 14, H - 7);
+          }
+        }
+
+        const rows = [
+          { lvl: 1, label: "HIGH (3.3V)", color: "#38bdf8" },
+          { lvl: 0, label: "LOW (0V)", color: "#94a3b8" },
+        ];
+        for (const r of rows) {
+          const y = levelToY(r.lvl);
+          lbCtx.strokeStyle = "#172438";
+          lbCtx.lineWidth = 1;
+          lbCtx.beginPath();
+          lbCtx.moveTo(PAD_L, y);
+          lbCtx.lineTo(PAD_L + PW, y);
+          lbCtx.stroke();
+
+          lbCtx.fillStyle = r.color;
+          lbCtx.font = "bold 10px monospace";
+          lbCtx.fillText(r.label, 6, y + 3.5);
+        }
+
+        const trigX = tToX(0);
+        lbCtx.save();
+        lbCtx.strokeStyle = "#facc15";
+        lbCtx.setLineDash([4, 3]);
+        lbCtx.lineWidth = 1.3;
+        lbCtx.beginPath();
+        lbCtx.moveTo(trigX, PAD_T);
+        lbCtx.lineTo(trigX, PAD_T + PH);
+        lbCtx.stroke();
+        lbCtx.restore();
+
+        lbCtx.fillStyle = "#facc15";
+        lbCtx.font = "bold 10px monospace";
+        lbCtx.fillText("0µs", trigX - 9, PAD_T - 6);
+      }
+
+      function formatMs(val, signed = false) {
+        if (val === null || val === undefined || Number.isNaN(Number(val))) {
+          return "-";
+        }
+        const num = Number(val);
+        return `${signed && num > 0 ? "+" : ""}${num.toFixed(2)} ms`;
+      }
+
+      function updateEstopMetricsView(d, isEstop) {
+        const box = document.getElementById("lb_estop_metrics");
+        const elEstop = document.getElementById("lb_sw_to_estop");
+        const elMode0 = document.getElementById("lb_sw_to_mode0");
+        const elOffset = document.getElementById("lb_mode0_offset");
+        if (!box) return;
+
+        if (!isEstop) {
+          box.style.display = "none";
+          if (elEstop) elEstop.textContent = "-";
+          if (elMode0) elMode0.textContent = "-";
+          if (elOffset) elOffset.textContent = "-";
+          drawEstopTimelineGraph(null, false);
+          return;
+        }
+
+        box.style.display = "block";
+        if (elEstop) elEstop.textContent = formatMs(d && d.sw_to_estop_ms, false);
+        if (elMode0) elMode0.textContent = formatMs(d && d.sw_to_mode0_ms, true);
+        if (elOffset) elOffset.textContent = formatMs(d && d.mode0_offset_ms, true);
+        drawEstopTimelineGraph(d, true);
+      }
+
+      function updateEstopGraphic(isEstop) {
+        const badge = document.getElementById("lb_estop_badge");
+        const dot = document.getElementById("lb_estop_dot");
+        const text = document.getElementById("lb_estop_text");
+        if (!badge || !dot || !text) return;
+
+        if (isEstop) {
+          badge.style.background = "#450a0a";
+          badge.style.color = "#fca5a5";
+          badge.style.borderColor = "#ef4444";
+          dot.style.background = "#ef4444";
+          text.textContent = "E-STOP";
+        } else {
+          badge.style.background = "#064e3b";
+          badge.style.color = "#34d399";
+          badge.style.borderColor = "#10b981";
+          dot.style.background = "#34d399";
+          text.textContent = "NORMAL";
+        }
+      }
+
+      function drawEstopCanvasOverlay(isEstop) {
+        if (!isEstop) return;
+        lbCtx.save();
+        lbCtx.fillStyle = "rgba(127, 29, 29, 0.78)";
+        lbCtx.strokeStyle = "#f87171";
+        lbCtx.lineWidth = 1.5;
+        const bw = 132;
+        const bh = 26;
+        const bx = PAD_L + PW - bw - 8;
+        const by = PAD_T + 8;
+
+        lbCtx.beginPath();
+        lbCtx.roundRect(bx, by, bw, bh, 6);
+        lbCtx.fill();
+        lbCtx.stroke();
+
+        lbCtx.fillStyle = "#ffffff";
+        lbCtx.font = "bold 12px monospace";
+        lbCtx.textAlign = "center";
+        lbCtx.textBaseline = "middle";
+        lbCtx.fillText("E-STOP (NO 1T)", bx + bw / 2, by + bh / 2 + 0.5);
+        lbCtx.restore();
+      }
+
+      function renderLoopback(data) {
+        drawLoopbackGrid();
+        const edges = (data && data.edges) || [];
+        if (!data || !data.active || edges.length === 0) {
+          lbCtx.save();
+          lbCtx.fillStyle = "#f87171";
+          lbCtx.font = "bold 22px sans-serif";
+          lbCtx.textAlign = "center";
+          lbCtx.textBaseline = "middle";
+          lbCtx.fillText("서보모터 꺼짐", PAD_L + PW / 2, PAD_T + PH * 0.5);
+          lbCtx.restore();
+          drawEstopCanvasOverlay(Boolean(data && data.e_stop));
+          return;
+        }
+
+        let curLvl = data.initial_level ? 1 : 0;
+        let curX = PAD_L;
+        let curY = levelToY(curLvl);
+
+        lbCtx.strokeStyle = "#22d3ee";
+        lbCtx.lineWidth = 2;
+        lbCtx.beginPath();
+        lbCtx.moveTo(curX, curY);
+
+        for (const [tUs, lvl] of edges) {
+          const clampedT = Math.max(-HALF_US, Math.min(HALF_US, tUs));
+          const nx = tToX(clampedT);
+          lbCtx.lineTo(nx, curY);
+          const ny = levelToY(lvl);
+          lbCtx.lineTo(nx, ny);
+          curX = nx;
+          curY = ny;
+          curLvl = lvl;
+        }
+        lbCtx.lineTo(PAD_L + PW, curY);
+        lbCtx.stroke();
+
+        drawEstopCanvasOverlay(Boolean(data && data.e_stop));
+      }
+
+      async function pollLoopback() {
+        const statusEl = document.getElementById("lb_status");
+        const pulseEl = document.getElementById("lb_pulse");
+        const dutyEl = document.getElementById("lb_duty");
+        const angleEl = document.getElementById("lb_angle");
+
+        try {
+          const res = await fetch("/api/scope", { cache: "no-store" });
+          const d = await res.json();
+          const isEstop = Boolean(d && d.e_stop);
+
+          updateEstopGraphic(isEstop);
+          updateEstopMetricsView(d, isEstop);
+
+          if (!d.active) {
+            statusEl.textContent = "OFF";
+            statusEl.style.color = "#f87171";
+            pulseEl.textContent = "0.0 µs";
+            dutyEl.textContent = "0.00%";
+            angleEl.textContent = "서보모터 꺼짐";
+          } else {
+            statusEl.textContent = "ON";
+            statusEl.style.color = "#34d399";
+            pulseEl.textContent = Number(d.pulse_us).toFixed(1) + " µs";
+            dutyEl.textContent = Number(d.duty_pct).toFixed(2) + "%";
+            const ang = Number(d.angle_deg);
+            angleEl.textContent = (ang >= 0 ? "+" : "") + ang.toFixed(1) + "°";
+          }
+          renderLoopback(d);
+        } catch (e) {
+          statusEl.textContent = "OFF";
+          statusEl.style.color = "#f87171";
+          updateEstopGraphic(false);
+          updateEstopMetricsView(null, false);
+        }
+      }
+      
+      function drawEstopTimelineGraph(d, isEstop) {
+        const canvas = document.getElementById("lb_estop_timeline_canvas");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (!isEstop || !d) return;
+
+        const tEstop = Number(d.sw_to_estop_ms);
+        const tMode0 = Number(d.sw_to_mode0_ms);
+        const offset = Number(d.mode0_offset_ms);
+        if (Number.isNaN(tEstop) || Number.isNaN(tMode0)) return;
+
+        const padL = 26;
+        const padR = 26;
+        const axisY = 38;
+        const maxMs = Math.max(60, Math.ceil((Math.max(tEstop, tMode0, 0) * 1.25) / 10) * 10);
+        const minMs = Math.min(0, Math.floor((Math.min(tEstop, tMode0, 0) * 1.25) / 10) * 10);
+        const span = Math.max(1, maxMs - minMs);
+
+        const toX = (ms) => padL + ((ms - minMs) / span) * (w - padL - padR);
+
+        // 기준축
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, axisY);
+        ctx.lineTo(w - padR, axisY);
+        ctx.stroke();
+
+        // MODE0 <-> E-stop 차이 구간 바
+        const xMode0 = toX(tMode0);
+        const xEstop = toX(tEstop);
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(xMode0, axisY - 10);
+        ctx.lineTo(xEstop, axisY - 10);
+        ctx.stroke();
+
+        // SW 뗌 (0ms) 마커
+        const xRel = toX(0);
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(xRel, axisY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "10px monospace";
+        ctx.fillText("SW 0ms", Math.max(4, xRel - 16), axisY + 16);
+
+        // MODE0 마커
+        ctx.fillStyle = "#34d399";
+        ctx.beginPath();
+        ctx.arc(xMode0, axisY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(`M0 ${tMode0.toFixed(1)}`, Math.max(4, xMode0 - 20), 13);
+
+        // E-stop 마커
+        ctx.fillStyle = "#f87171";
+        ctx.beginPath();
+        ctx.arc(xEstop, axisY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(`STOP ${tEstop.toFixed(1)}`, Math.min(w - 64, xEstop - 16), h - 4);
+
+        // 차이 텍스트
+        if (!Number.isNaN(offset)) {
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillText(`Δ ${offset >= 0 ? "+" : ""}${offset.toFixed(1)}ms`, (xMode0 + xEstop) / 2 - 20, axisY - 15);
+        }
+      }
+
+      setInterval(pollLoopback, 80);
+      pollLoopback();
+    })();
+    
+    (function () {
+      const modal = document.getElementById("scopeModal");
+      const frame = document.getElementById("scopeModalFrame");
+      if (!modal || !frame) return;
+    
+      window.openScopeModal = function (event) {
+        if (event) event.preventDefault();
+        frame.src = "/scope";
+        modal.classList.add("open");
+      };
+    
+      window.closeScopeModal = function () {
+        modal.classList.remove("open");
+        frame.src = "";
+      };
+    
+      modal.addEventListener("click", function (event) {
+        if (event.target === modal) {
+          window.closeScopeModal();
+        }
+      });
+    
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && modal.classList.contains("open")) {
+          window.closeScopeModal();
+        }
+      });
+    })();
+    
+        
+    // ====== 아래는 가속도, 자이로 센서 스크립트 ====== //
+    
+    function fmt3(val, fallback = 0.0) {
+      const num = Number(val);
+      const safe = Number.isFinite(num) ? num : fallback;
+      return safe.toFixed(3);
+    }
+    
+    function fmtAngleDeg3(val, fallback = 0.0) {
+      const num = Number(val);
+      const safe = Number.isFinite(num) ? num : fallback;
+      const sign = safe > 0 ? "+" : "";
+      return `${sign}${safe.toFixed(3)}°`;
+    }
+    
+    function solveRollPitchDeg(x, y, z) {
+      const rollDeg = (Math.atan2(y, z) * 180.0) / Math.PI;
+      const pitchDeg = (Math.atan2(-x, Math.hypot(y, z)) * 180.0) / Math.PI;
+    
+      return {
+        roll: Number.isFinite(rollDeg) ? rollDeg : 0.0,
+        pitch: Number.isFinite(pitchDeg) ? pitchDeg : 0.0,
+      };
+    }
+    
+    function calcRollPitchPair(accel) {
+      const rawX = Number(accel?.x ?? 0.0);
+      const rawY = Number(accel?.y ?? 0.0);
+      const rawZ = Number(accel?.z ?? 0.0);
+    
+      // 1) 기본(센서 raw 축 기준) Roll / Pitch
+      const raw = solveRollPitchDeg(rawX, rawY, rawZ);
+    
+      // 2) 보정: Roll은 raw 그대로, Pitch는 기본 raw 값에 +90°
+      const calibrated = {
+        roll: raw.roll,
+        pitch: raw.pitch + 90.0,
+      };
+    
+      return { raw, calibrated };
+    }
+    
+    function drawImuAttitudeCanvas(rollDeg, pitchDeg, connected = true) {
+      const canvas = document.getElementById("imu_attitude_canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+    
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssSize = 240;
+      const targetPx = Math.round(cssSize * dpr);
+      if (canvas.width !== targetPx || canvas.height !== targetPx) {
+        canvas.width = targetPx;
+        canvas.height = targetPx;
+      }
+    
+      ctx.save();
+      ctx.scale(dpr, dpr);
+    
+      const cx = cssSize / 2;
+      const cy = cssSize / 2;
+      const outerR = cssSize / 2 - 4;
+      const innerR = outerR - 14;
+    
+      const safeRoll = Number.isFinite(Number(rollDeg)) ? Number(rollDeg) : 0.0;
+      const safePitch = Number.isFinite(Number(pitchDeg)) ? Number(pitchDeg) : 0.0;
+    
+      // Pitch 이동 범위: -45° ~ +45° -> +-62px
+      const maxPitchDeg = 45.0;
+      const maxPitchPx = 62.0;
+      const clampedPitch = Math.max(-maxPitchDeg, Math.min(maxPitchDeg, safePitch));
+      const pitchOffsetPx = (clampedPitch / maxPitchDeg) * maxPitchPx;
+      const rollRad = (safeRoll * Math.PI) / 180.0;
+    
+      ctx.clearRect(0, 0, cssSize, cssSize);
+    
+      // 1) 내부 자세 원형 클리핑
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+      ctx.clip();
+    
+      // 하늘 / 지면 그라데이션
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, cssSize);
+      if (connected) {
+        skyGrad.addColorStop(0, "#0c4a6e");
+        skyGrad.addColorStop(1, "#0f172a");
+      } else {
+        skyGrad.addColorStop(0, "#1e293b");
+        skyGrad.addColorStop(1, "#0f172a");
+      }
+    
+      const groundGrad = ctx.createLinearGradient(0, 0, 0, cssSize);
+      if (connected) {
+        groundGrad.addColorStop(0, "#451a03");
+        groundGrad.addColorStop(1, "#1c1917");
+      } else {
+        groundGrad.addColorStop(0, "#1f2937");
+        groundGrad.addColorStop(1, "#111827");
+      }
+    
+      // Roll 회전 + Pitch 상하이동
+      ctx.translate(cx, cy);
+      ctx.rotate(-rollRad);
+      ctx.translate(0, pitchOffsetPx);
+    
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(-cssSize, -cssSize * 2, cssSize * 2, cssSize * 2);
+    
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(-cssSize, 0, cssSize * 2, cssSize * 2);
+    
+      // 수평선(Horizon Line)
+      ctx.strokeStyle = connected ? "#38bdf8" : "#64748b";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-cssSize, 0);
+      ctx.lineTo(cssSize, 0);
+      ctx.stroke();
+    
+      // Pitch 눈금(-30°, -15°, +15°, +30°)
+      ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+      ctx.lineWidth = 1;
+    
+      for (const deg of [-30, -15, 15, 30]) {
+        const y = -(deg / maxPitchDeg) * maxPitchPx;
+        const halfW = Math.abs(deg) === 15 ? 20 : 13;
+    
+        ctx.beginPath();
+        ctx.moveTo(-halfW, y);
+        ctx.lineTo(halfW, y);
+        ctx.stroke();
+    
+        const label = `${deg > 0 ? "+" : ""}${deg}°`;
+        ctx.fillText(label, -halfW - 14, y);
+        ctx.fillText(label, halfW + 14, y);
+      }
+    
+      ctx.restore();
+    
+      // 2) 외곽 Roll 각도 눈금 링
+      ctx.save();
+      ctx.translate(cx, cy);
+    
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    
+      // 상단 기준 삼각형(0° 마커)
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(0, -innerR + 1);
+      ctx.lineTo(-5, -outerR + 2);
+      ctx.lineTo(5, -outerR + 2);
+      ctx.closePath();
+      ctx.fill();
+    
+      // Roll 눈금 ticks (-45, -30, -15, 0, +15, +30, +45)
+      for (const deg of [-45, -30, -15, 0, 15, 30, 45]) {
+        const rad = ((deg - 90) * Math.PI) / 180.0;
+        const r1 = innerR;
+        const r2 = deg % 30 === 0 ? outerR - 2 : outerR - 5;
+    
+        ctx.strokeStyle = deg === 0 ? "#facc15" : "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = deg === 0 ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(rad) * r1, Math.sin(rad) * r1);
+        ctx.lineTo(Math.cos(rad) * r2, Math.sin(rad) * r2);
+        ctx.stroke();
+      }
+    
+      // 현재 Roll 위치 포인터 (링 위)
+      const clampedRollPointer = Math.max(-75, Math.min(75, safeRoll));
+      const ptrRad = ((clampedRollPointer - 90) * Math.PI) / 180.0;
+      const ptrX = Math.cos(ptrRad) * ((innerR + outerR) / 2);
+      const ptrY = Math.sin(ptrRad) * ((innerR + outerR) / 2);
+    
+      ctx.fillStyle = connected ? "#38bdf8" : "#94a3b8";
+      ctx.beginPath();
+      ctx.arc(ptrX, ptrY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    
+      // 3) 고정 중심 기준 마커(항공기/센서 기준점)
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-26, 0);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(-9, 5);
+      ctx.moveTo(26, 0);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(9, 5);
+      ctx.stroke();
+    
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    
+      // 4) 상단/하단 작은 각도 요약 배지
+      ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+    
+      const rSign = safeRoll > 0 ? "+" : "";
+      const pSign = safePitch > 0 ? "+" : "";
+    
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctx.fillRect(-46, -innerR + 12, 92, 16);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`R ${rSign}${safeRoll.toFixed(1)}°`, 0, -innerR + 20);
+    
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctx.fillRect(-46, innerR - 28, 92, 16);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`P ${pSign}${safePitch.toFixed(1)}°`, 0, innerR - 20);
+    
+      ctx.restore();
+      ctx.restore();
+    }
+    
+    function pollImuState() {
+      fetch("/api/state", { cache: "no-store" })
+        .then((res) => res.json())
+        .then((data) => {
+          updateImuCard(data.imu);
+        })
+        .catch((err) => console.error("state fetch error:", err));
+    }
+    
+    pollImuState();
+    setInterval(pollImuState, 100);
+    
+  </script>
+</body>
+</html>
